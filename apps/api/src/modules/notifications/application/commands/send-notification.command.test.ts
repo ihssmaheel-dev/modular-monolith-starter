@@ -142,7 +142,7 @@ describe("SendNotificationCommand", () => {
       titleKey: "x",
     });
 
-    expect(result.isErr() && result.error.type).toBe("NOTIFICATION_SEND_FAILED");
+    expect(result.isErr() && result.error.type).toBe("NOTIFICATION_OPTED_OUT");
     expect(notifications.create).not.toHaveBeenCalled();
   });
 

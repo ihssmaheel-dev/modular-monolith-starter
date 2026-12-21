@@ -124,8 +124,8 @@ export class PrivacyController {
     return toDsrResponse(request);
   }
 
-  // No coarse permission: TenantAgnostic routes carry no tenant role, so
-  // owners could never satisfy privacy:erase:tenant at the guard. Ownership
+  // allow-authenticated-only-route: TenantAgnostic routes carry no tenant role,
+  // so owners could never satisfy privacy:erase:tenant at the guard. Ownership
   // is enforced in the command on trusted membership reads instead.
   @Post("organizations/:organizationId/erase")
   @HttpCode(HttpStatus.CREATED)
@@ -171,7 +171,7 @@ export class PrivacyController {
   @HttpCode(HttpStatus.OK)
   @NoDatabaseTransaction()
   @RateLimit(5, 60)
-  @RequirePermission("privacy:requests:read")
+  @RequirePermission("privacy:purge:execute")
   @ResponseSchema(EmptyResponseSchema)
   async purge(@Req() req: FastifyRequest): Promise<void> {
     const lang = req?.headers["accept-language"];

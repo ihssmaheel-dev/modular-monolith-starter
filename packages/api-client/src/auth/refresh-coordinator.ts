@@ -33,7 +33,7 @@ export function createRefreshCoordinator(
   options: ApiClientOptions,
 ): RefreshCoordinator {
   let pending: Promise<RefreshOutcome> | null = null;
-  let failureNotified = false;
+  let pendingFailure: Promise<void> | null = null;
 
   return {
     refresh: () => {
@@ -43,12 +43,11 @@ export function createRefreshCoordinator(
       return pending;
     },
     handleFailure: async () => {
-      if (failureNotified) return;
-      failureNotified = true;
-      queueMicrotask(() => {
-        failureNotified = false;
+      if (pendingFailure) return pendingFailure;
+      pendingFailure = Promise.resolve(options.onAuthFailure?.()).finally(() => {
+        pendingFailure = null;
       });
-      await options.onAuthFailure?.();
+      return pendingFailure;
     },
   };
 }
@@ -65,7 +64,10 @@ async function coordinateRefresh(
   }
 
   const lockManager = browserLockManager();
-  if (!lockManager) return { kind: "unsupported" };
+  if (!lockManager) {
+    // Environments without Web Locks still coordinate within this tab instance.
+    return requestRefresh(baseUrl, options, fingerprint, accessToken, identity);
+  }
 
   const lockAbort = new AbortController();
   const timer = setTimeout(() => lockAbort.abort(), LOCK_DEADLINE_MS);
@@ -133,8 +135,16 @@ export async function requestRefresh(
     if (expectedIdentity != null && parsed.data.user.id !== expectedIdentity) {
       return { kind: "superseded" };
     }
-    options.onAuthRefreshed?.(parsed.data);
-    return { kind: "refreshed", response: parsed.data };
+    let refreshedNotified = false;
+    try {
+      options.onAuthRefreshed?.(parsed.data);
+      refreshedNotified = true;
+    } catch {
+      return { kind: "retryable_failure", reason: "server" };
+    }
+    return refreshedNotified
+      ? { kind: "refreshed", response: parsed.data }
+      : { kind: "retryable_failure", reason: "server" };
   } catch (error) {
     return isAbortError(error)
       ? { kind: "retryable_failure", reason: "timeout" }

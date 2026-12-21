@@ -10,6 +10,7 @@ import type { UserNotFound } from "../../domain/errors/user.errors";
 import { UserUpdatedEvent } from "../../domain/events/user.events";
 import { UsersRepository } from "../../infrastructure/repositories/users.repository";
 import { GetUserByIdQuery } from "../queries/get-user-by-id.query";
+import { OutboxService } from "../../../../infrastructure/outbox/outbox.service";
 
 export const ANONYMIZED_USER_NAME = "Deleted User";
 
@@ -30,6 +31,7 @@ export class AnonymizeUserCommand {
     private readonly cacheService: DistributedCacheService,
     @Optional() private readonly events?: EventEmitter2,
     @Optional() private readonly database?: DatabaseService,
+    @Optional() private readonly outbox?: OutboxService,
   ) {}
 
   /** Prepare outside the caller's transaction when anonymization joins an atomic workflow. */
@@ -66,26 +68,21 @@ export class AnonymizeUserCommand {
     });
     if (updated.isErr() || !updated.value) return err({ type: "USER_NOT_FOUND", userId });
 
+    const updatedEvent = new UserUpdatedEvent(userId, {
+      email: anonymizedEmail(userId),
+      name: ANONYMIZED_USER_NAME,
+    });
+    if (this.outbox) {
+      await this.outbox.dispatchGlobal("user.updated", updatedEvent);
+    }
+
     const invalidate = () => this.cacheService.invalidateGlobal(`user:${userId}`);
     if (this.database) await this.database.runAfterCommit(invalidate, "user:anonymize-cache");
     else await invalidate();
     if (this.events && this.database) {
-      await this.database.emitAfterCommit(
-        this.events,
-        "user.updated",
-        new UserUpdatedEvent(userId, {
-          email: anonymizedEmail(userId),
-          name: ANONYMIZED_USER_NAME,
-        }),
-      );
+      await this.database.emitAfterCommit(this.events, "user.updated", updatedEvent);
     } else if (this.events) {
-      await this.events.emitAsync(
-        "user.updated",
-        new UserUpdatedEvent(userId, {
-          email: anonymizedEmail(userId),
-          name: ANONYMIZED_USER_NAME,
-        }),
-      );
+      await this.events.emitAsync("user.updated", updatedEvent);
     }
     return ok(updated.value);
   }

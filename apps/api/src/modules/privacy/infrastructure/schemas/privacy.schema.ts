@@ -1,4 +1,14 @@
-import { pgTable, text, timestamp, pgEnum, index, integer, jsonb } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  pgTable,
+  text,
+  timestamp,
+  pgEnum,
+  index,
+  integer,
+  jsonb,
+} from "drizzle-orm/pg-core";
 
 export const dsrTypeEnum = pgEnum("dsr_type", [
   "EXPORT",
@@ -32,6 +42,7 @@ export const dsrRequests = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("dsr_attempts_non_negative", sql`${t.attempts} >= 0`),
     index("dsr_subject_idx").on(t.subjectUserId),
     index("dsr_status_expires_idx").on(t.status, t.expiresAt),
     index("dsr_export_work_idx").on(t.type, t.status, t.lockedAt, t.createdAt),

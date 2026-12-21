@@ -35,6 +35,7 @@ describe("DigestWorker", () => {
       create: vi.fn().mockResolvedValue(ok({ id: "notif-1" })),
       findDigestByBatchId: vi.fn().mockResolvedValue(ok(null)),
       updateById: vi.fn().mockResolvedValue(ok({ id: "notif-1" })),
+      appendDeliveredChannels: vi.fn().mockResolvedValue(ok(undefined)),
     } as never;
     const deliveryIntents = {
       createForNotification: vi.fn().mockResolvedValue(undefined),
@@ -123,9 +124,7 @@ describe("DigestWorker", () => {
 
     await worker.closeDueWindows();
 
-    expect(repo.updateById).toHaveBeenCalledWith("notif-1", {
-      deliveredChannels: ["inApp"],
-    });
+    expect(repo.appendDeliveredChannels).toHaveBeenCalledWith("notif-1", ["inApp"]);
   });
 
   it("writes the durable event inside the digest transaction", async () => {

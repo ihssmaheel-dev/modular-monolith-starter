@@ -1,5 +1,5 @@
 import { Injectable, Optional } from "@nestjs/common";
-import { eq, and, gt, sql } from "drizzle-orm";
+import { eq, and, gt, isNull, sql } from "drizzle-orm";
 import { ok, type Result } from "neverthrow";
 import { DatabaseService } from "../../../../infrastructure/database";
 import { TenantContextService } from "../../../../infrastructure/database";
@@ -82,7 +82,7 @@ export class UsersRepository extends BaseRepository<User, UserRow> {
     )
       .select()
       .from(users)
-      .where(eq(users.email, email));
+      .where(and(eq(users.email, email), isNull(users.deletedAt)));
     return ok((rows[0] as UserRow & { passwordHash: string }) ?? null);
   }
 
@@ -105,7 +105,7 @@ export class UsersRepository extends BaseRepository<User, UserRow> {
         passwordResetExpiresAt: expiresAt,
         updatedAt: new Date(),
       } as unknown as Record<string, unknown>)
-      .where(eq(users.id, userId));
+      .where(and(eq(users.id, userId), isNull(users.deletedAt)));
     return ok(true);
   }
 
@@ -133,6 +133,7 @@ export class UsersRepository extends BaseRepository<User, UserRow> {
         and(
           eq(users.passwordResetTokenHash, tokenHash),
           gt(users.passwordResetExpiresAt, new Date()),
+          isNull(users.deletedAt),
         ),
       )
       .returning();
@@ -162,7 +163,7 @@ export class UsersRepository extends BaseRepository<User, UserRow> {
         emailVerificationExpiresAt: expiresAt,
         updatedAt: new Date(),
       } as unknown as Record<string, unknown>)
-      .where(eq(users.id, userId));
+      .where(and(eq(users.id, userId), isNull(users.deletedAt)));
     return ok(true);
   }
 
@@ -186,6 +187,7 @@ export class UsersRepository extends BaseRepository<User, UserRow> {
         and(
           eq(users.emailVerificationTokenHash, tokenHash),
           gt(users.emailVerificationExpiresAt, new Date()),
+          isNull(users.deletedAt),
         ),
       )
       .returning();
@@ -217,7 +219,7 @@ export class UsersRepository extends BaseRepository<User, UserRow> {
         emailChangeExpiresAt: expiresAt,
         updatedAt: new Date(),
       } as unknown as Record<string, unknown>)
-      .where(eq(users.id, userId));
+      .where(and(eq(users.id, userId), isNull(users.deletedAt)));
     return ok(true);
   }
 
@@ -246,7 +248,11 @@ export class UsersRepository extends BaseRepository<User, UserRow> {
         updatedAt: new Date(),
       } as unknown as Record<string, unknown>)
       .where(
-        and(eq(users.emailChangeTokenHash, tokenHash), gt(users.emailChangeExpiresAt, new Date())),
+        and(
+          eq(users.emailChangeTokenHash, tokenHash),
+          gt(users.emailChangeExpiresAt, new Date()),
+          isNull(users.deletedAt),
+        ),
       )
       .returning();
     const row = rows[0];
@@ -270,7 +276,7 @@ export class UsersRepository extends BaseRepository<User, UserRow> {
         string,
         unknown
       >)
-      .where(eq(users.id, userId))
+      .where(and(eq(users.id, userId), isNull(users.deletedAt)))
       .returning();
     const row = rows[0];
     if (row) {

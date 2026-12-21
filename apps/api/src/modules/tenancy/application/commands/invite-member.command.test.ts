@@ -118,8 +118,14 @@ describe("InviteMemberCommand", () => {
         tenantId: "org-1",
         email: "new@example.com",
         organizationName: "Acme",
+        sealedToken: expect.stringMatching(/^enc\.v1\./),
       }),
     );
+    const dispatchedPayload = vi.mocked(outbox.dispatchTenant).mock.calls[0]?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(dispatchedPayload.token).toBeUndefined();
   });
 
   it("maps repository failures to a safe tenancy error", async () => {

@@ -47,6 +47,7 @@ export class AuthOrpcController {
     );
   }
 
+  // allow-authenticated-only-route
   @Implement(authContract.logout)
   @NoDatabaseTransaction()
   logout(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
@@ -59,6 +60,7 @@ export class AuthOrpcController {
     );
   }
 
+  // allow-authenticated-only-route
   @Implement(authContract.me)
   me(@Req() request: FastifyRequest) {
     return implement(authContract.me).handler(() =>

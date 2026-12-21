@@ -28,7 +28,7 @@ export class PurgeTenantFilesCommand {
     let deleted = 0;
     for (;;) {
       const page = await this.database.withResultTransaction(() =>
-        this.files.paginate({}, { page: 1, limit: PURGE_BATCH_LIMIT }),
+        this.files.paginate({}, { page: 1, limit: PURGE_BATCH_LIMIT, includeDeleted: true }),
       );
       if (page.isErr() || page.value.items.length === 0) break;
       for (const file of page.value.items) {

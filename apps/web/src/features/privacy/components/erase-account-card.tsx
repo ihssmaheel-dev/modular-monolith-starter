@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { FRONTEND_ROUTES } from "@repo/contracts";
 import { Button } from "@repo/ui/components/ui/button";
@@ -16,22 +15,20 @@ import { Label } from "@repo/ui/components/ui/label";
 import { ConfirmDialog } from "@repo/ui/components/composed/confirm-dialog";
 import { useEraseAccountMutation } from "../privacy.mutations";
 import { useAuthStore } from "@/stores/auth.store";
-import { useTenantStore } from "@/stores/tenant.store";
+import { clearIdentityBoundary } from "@/lib/identity-boundary";
+import { publishSignedOut } from "@/lib/cross-tab/auth-sync";
 
 export function EraseAccountCard() {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const clearAuth = useAuthStore((state) => state.clearAuth);
-  const clearTenant = useTenantStore((state) => state.setTenantId);
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const eraseMutation = useEraseAccountMutation({
-    onSuccess: () => {
+    onSuccess: async () => {
       setOpen(false);
       setPassword("");
-      queryClient.clear();
-      clearTenant(null);
-      clearAuth();
+      const userId = useAuthStore.getState().user?.id ?? null;
+      await clearIdentityBoundary();
+      publishSignedOut(userId);
       window.location.href = FRONTEND_ROUTES.login;
     },
   });
@@ -66,7 +63,7 @@ export function EraseAccountCard() {
           open={open}
           onOpenChange={setOpen}
           onConfirm={() => {
-            void eraseMutation.mutateAsync(password);
+            eraseMutation.mutate(password);
           }}
           trigger={
             <Button variant="destructive" disabled={!password || eraseMutation.isPending}>
@@ -74,6 +71,9 @@ export function EraseAccountCard() {
             </Button>
           }
         />
+        {eraseMutation.isError && (
+          <p className="text-sm text-destructive">{t("api.privacy.erasureFailed")}</p>
+        )}
       </CardContent>
     </Card>
   );

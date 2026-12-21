@@ -226,6 +226,7 @@ describe("OutboxEventWorker", () => {
     const client = { del: vi.fn().mockResolvedValue(1) };
     const redis = { getClient: vi.fn().mockReturnValue(client) } as unknown as RedisService;
     const repository = {
+      findById: vi.fn().mockResolvedValue(ok({ id: "event-1", status: "DEAD_LETTER" })),
       requeueDeadLetter: vi.fn().mockResolvedValue(true),
     } as unknown as OutboxRepository;
     const database = {
@@ -265,6 +266,7 @@ describe("OutboxEventWorker", () => {
       getClient: vi.fn().mockReturnValue({ del: vi.fn().mockResolvedValue(0) }),
     } as unknown as RedisService;
     const repository = {
+      findById: vi.fn().mockResolvedValue(ok({ id: "event-1", status: "DEAD_LETTER" })),
       requeueDeadLetter: vi.fn().mockResolvedValue(true),
     } as unknown as OutboxRepository;
     const database = {
@@ -330,5 +332,31 @@ describe("OutboxEventWorker", () => {
       expect.objectContaining({ status: "DEAD_LETTER" }),
     );
     expect(events.emitAsync).not.toHaveBeenCalled();
+  });
+
+  it("refuses to clear markers or requeue when the event is not DEAD_LETTER", async () => {
+    const client = { del: vi.fn() };
+    const redis = { getClient: vi.fn().mockReturnValue(client) } as unknown as RedisService;
+    const repository = {
+      findById: vi.fn().mockResolvedValue(ok({ id: "event-1", status: "PUBLISHED" })),
+      requeueDeadLetter: vi.fn(),
+    } as unknown as OutboxRepository;
+    const database = {
+      withSystemScope: vi.fn(async (fn: () => Promise<unknown>) => fn()),
+    } as unknown as DatabaseService;
+    const worker = new OutboxEventWorker(
+      { addWorker: vi.fn(), getQueue: vi.fn() } as unknown as QueueService,
+      { emitAsync: vi.fn() } as unknown as EventEmitter2,
+      { child: vi.fn().mockReturnThis() } as unknown as PinoLoggerService,
+      observerRegistry(),
+      database,
+      repository,
+      undefined,
+      redis,
+    );
+
+    await expect(worker.replayDeadLetter("event-1")).resolves.toBe(false);
+    expect(client.del).not.toHaveBeenCalled();
+    expect(repository.requeueDeadLetter).not.toHaveBeenCalled();
   });
 });

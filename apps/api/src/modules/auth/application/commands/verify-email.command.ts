@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { err, ok, Result } from "neverthrow";
 import type { AuthResponse } from "@repo/contracts";
@@ -25,11 +26,13 @@ export class VerifyEmailCommand {
     if (result.isErr() || !result.value) return err({ type: "INVALID_TOKEN" });
 
     const user = result.value;
+    const initialJti = randomUUID();
     const session = await this.sessions.create({
       userId: user.id,
       ip: device.ip ?? "unknown",
       userAgent: device.userAgent ?? "unknown",
       deviceName: device.deviceName ?? "unknown",
+      initialJti,
     });
     if (session.isErr()) return err({ type: "SESSION_UNAVAILABLE" });
     const accessToken = signAccessToken(
@@ -39,7 +42,7 @@ export class VerifyEmailCommand {
       user.role,
       user.authVersion,
     );
-    const refreshToken = signRefreshToken(user.id, user.authVersion, session.value.id);
+    const refreshToken = signRefreshToken(user.id, user.authVersion, session.value.id, initialJti);
 
     return ok({
       accessToken,

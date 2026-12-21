@@ -33,7 +33,9 @@ export default function Notifications() {
         refreshControl={
           <RefreshControl
             refreshing={feedQuery.isRefetching}
-            onRefresh={() => feedQuery.refetch()}
+            onRefresh={() => {
+              void feedQuery.refetch();
+            }}
           />
         }
         ListHeaderComponent={
@@ -115,7 +117,7 @@ export default function Notifications() {
                 <Text className="text-sm font-medium">{t("common.next")}</Text>
               </Pressable>
             </View>
-          ) : null
+          ) : undefined
         }
       />
     </View>

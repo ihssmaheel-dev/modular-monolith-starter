@@ -13,18 +13,21 @@ import {
   CardTitle,
 } from "@repo/ui/components/ui/card";
 import { useAuthStore } from "@/stores/auth.store";
+import { clearIdentityBoundary } from "@/lib/identity-boundary";
+import { publishSignedOut } from "@/lib/cross-tab/auth-sync";
 import { verifyEmailChangeMutationOptions } from "@/features/users/users.mutations";
 
 export function EmailChangeForm({ token }: { token: string }) {
   const { t } = useTranslation();
-  const clearAuth = useAuthStore((state) => state.clearAuth);
   const [done, setDone] = useState(false);
   const mutation = useMutation({
     ...verifyEmailChangeMutationOptions(),
-    onSuccess: () => {
+    onSuccess: async () => {
       // The address change bumps authVersion, voiding every session
       // including this one: drop local credentials with the confirmation.
-      clearAuth();
+      const userId = useAuthStore.getState().user?.id ?? null;
+      await clearIdentityBoundary();
+      publishSignedOut(userId);
       setDone(true);
     },
   });

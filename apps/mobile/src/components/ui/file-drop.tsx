@@ -45,6 +45,7 @@ const UPLOAD_ERROR_KEYS = new Set([
   "api.error.fileTooLarge",
   "api.error.quotaExceeded",
   "api.file.metadataMismatch",
+  "api.file.processingTimeout",
 ]);
 
 function toUploadErrorKey(error: unknown): string {
@@ -133,6 +134,19 @@ export function FileDrop({
     async (key: string) => {
       const row = queue.find((item) => item.key === key);
       if (!row?.input) return;
+      const errorKey = validatePicked(
+        {
+          name: row.input.fileName,
+          mimeType: row.input.contentType,
+          size: row.input.fileSize,
+        },
+        accept,
+        maxSizeBytes,
+      );
+      if (errorKey) {
+        patch(key, { status: "error", errorKey });
+        return;
+      }
       patch(key, { status: "uploading", progress: 0, errorKey: undefined });
       try {
         await upload(row.input, (ratio) => reportProgress(key, ratio));
@@ -142,7 +156,7 @@ export function FileDrop({
         patch(key, { status: "error", errorKey: toUploadErrorKey(error) });
       }
     },
-    [queue, upload, onUploaded, patch, reportProgress],
+    [accept, maxSizeBytes, queue, upload, onUploaded, patch, reportProgress],
   );
 
   return (

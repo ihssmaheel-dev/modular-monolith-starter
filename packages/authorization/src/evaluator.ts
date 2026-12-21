@@ -12,23 +12,26 @@ export function normalizeResource<T>(
   fallbackType = "resource",
 ): ResourceDescriptor<T> | undefined {
   if (!resource) return undefined;
-  if (typeof resource === "object" && "type" in (resource as Record<string, unknown>)) {
+  const obj = resource as Record<string, unknown>;
+  const declaredType = typeof obj.type === "string" ? obj.type : undefined;
+  const resolvedType = fallbackType !== "resource" ? fallbackType : (declaredType ?? fallbackType);
+  if (typeof resource === "object" && "type" in obj && resolvedType === declaredType) {
     const descriptor = resource as ResourceDescriptor<T>;
     const source = descriptor.attributes ?? descriptor.data ?? descriptor;
     return {
       ...descriptor,
+      type: resolvedType,
       ownerId:
         descriptor.ownerId ??
-        resolveResourceOwnerId(descriptor.type, source as Record<string, unknown>),
+        resolveResourceOwnerId(resolvedType, source as Record<string, unknown>),
       attributes: descriptor.attributes ?? (source as Record<string, unknown>),
     };
   }
-  const obj = resource as Record<string, unknown>;
   return {
-    type: typeof obj.type === "string" ? obj.type : fallbackType,
+    type: resolvedType,
     id: typeof obj.id === "string" ? obj.id : undefined,
     tenantId: typeof obj.tenantId === "string" ? obj.tenantId : undefined,
-    ownerId: resolveResourceOwnerId(typeof obj.type === "string" ? obj.type : fallbackType, obj),
+    ownerId: resolveResourceOwnerId(resolvedType, obj),
     attributes: obj,
     data: resource as T,
   };

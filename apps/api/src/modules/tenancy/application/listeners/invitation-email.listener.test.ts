@@ -5,13 +5,19 @@ vi.mock("@repo/email", () => ({
   OrganizationInvitationEmail: vi.fn(() => null),
   render: vi.fn().mockResolvedValue("<html>invitation</html>"),
 }));
-vi.mock("../../../../config/env", () => ({ env: { CLIENT_URL: "https://app.example.com" } }));
+vi.mock("../../../../config/env", () => ({
+  env: {
+    CLIENT_URL: "https://app.example.com",
+    JWT_SECRET: "test-invitation-seal-secret-32-chars",
+  },
+}));
 
 import { render } from "@repo/email";
 import { I18nService } from "../../../../infrastructure/i18n/i18n.service";
 import { PinoLoggerService } from "../../../../infrastructure/logger/logger.service";
 import { QueueService } from "../../../../infrastructure/queue/queue.service";
 import { InvitationCreatedEvent } from "../../domain/events/tenancy.events";
+import { sealInvitationToken } from "../utils/invitation-token-seal";
 import { InvitationEmailListener } from "./invitation-email.listener";
 
 describe("InvitationEmailListener", () => {
@@ -72,7 +78,7 @@ function event(): InvitationCreatedEvent {
     "Acme",
     "invitee@example.com",
     "member",
-    "token+with spaces",
+    sealInvitationToken("token+with spaces"),
     "en",
   );
 }

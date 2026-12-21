@@ -8,7 +8,9 @@ import { OutboxEvent, OutboxRepository } from "../repositories/outbox.repository
 import { OutboxRelayDelivery } from "../services/outbox-relay.delivery";
 
 const BATCH_SIZE = 100;
-const LOCK_TIMEOUT_MS = 60_000;
+// Must exceed BullMQ retry backoff (~155s across 5 attempts) so healthy retrying jobs
+// are never prematurely reclaimed by stale-lock recovery.
+const LOCK_TIMEOUT_MS = 300_000;
 const PUBLISHED_RETENTION_DAYS = 7;
 const RETENTION_BATCH_SIZE = 1000;
 const RETENTION_MAX_BATCHES = 10;

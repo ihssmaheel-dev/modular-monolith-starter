@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Injectable, OnModuleInit, Optional } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import {
@@ -10,7 +11,11 @@ import { QueueService } from "../../queue/queue.service";
 import { PinoLoggerService } from "../../logger/logger.service";
 import { env } from "../../../config/env";
 import { DatabaseService, TenantContextService } from "../../database";
-import { OutboxRepository } from "../repositories/outbox.repository";
+import {
+  type OutboxEvent,
+  OutboxRepository,
+  type OutboxUpdatePatch,
+} from "../repositories/outbox.repository";
 import {
   OUTBOX_DEDUPE_TTL_SECONDS,
   OUTBOX_EVENT_IN_PROGRESS,
@@ -24,6 +29,12 @@ import { OutboxConsumerRegistry } from "../services/outbox-consumer.registry";
 
 const OUTBOX_CONSUMER_OPERATION = "outbox:event-consumer:v1";
 const OUTBOX_COMPLETED_RECEIPT_RETENTION_MS = 8 * 24 * 60 * 60 * 1_000;
+const RELEASE_REDIS_CLAIM_SCRIPT = `
+  if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('DEL', KEYS[1])
+  end
+  return 0
+`;
 
 /**
  * At-least-once delivery contract: a job may be redelivered after crashes,
@@ -59,6 +70,7 @@ export class OutboxEventWorker implements OnModuleInit {
       let ownsEvent = false;
       let eventProcessed = false;
       let receiptId: string | undefined;
+      let redisClaimValue: string | undefined;
       try {
         const envelope = OutboxEventIdentitySchema.safeParse(job.data);
         eventId = envelope.success ? envelope.data.id : undefined;
@@ -66,6 +78,7 @@ export class OutboxEventWorker implements OnModuleInit {
         const claim = await this.claimEvent(event);
         ownsEvent = claim.claimed;
         receiptId = claim.receiptId;
+        redisClaimValue = claim.redisClaimValue;
         if (claim.claimed) {
           await this.consumeInScope(event);
           await this.markEventProcessed(event.id);
@@ -78,7 +91,9 @@ export class OutboxEventWorker implements OnModuleInit {
           "Durable outbox event consumed",
         );
       } catch (error) {
-        if (eventId && ownsEvent && !eventProcessed) await this.releaseEvent(eventId, receiptId);
+        if (eventId && ownsEvent && !eventProcessed) {
+          await this.releaseEvent(eventId, receiptId, redisClaimValue);
+        }
         const attemptsMade = typeof job.attemptsMade === "number" ? job.attemptsMade : 0;
         if (eventId && attemptsMade + 1 >= OUTBOX_MAX_ATTEMPTS)
           await this.markDeadLetter(eventId, error);
@@ -89,7 +104,7 @@ export class OutboxEventWorker implements OnModuleInit {
 
   private async claimEvent(
     event: OutboxEventEnvelope,
-  ): Promise<{ claimed: boolean; receiptId?: string }> {
+  ): Promise<{ claimed: boolean; receiptId?: string; redisClaimValue?: string }> {
     if (this.operationReceipts && this.database) {
       const claim = await this.database.withSystemScope(() =>
         this.database!.runTransaction(() =>
@@ -117,9 +132,16 @@ export class OutboxEventWorker implements OnModuleInit {
     const key = `outbox:consumer:v1:${eventId}`;
     const existing = await client.get(key);
     if (existing === "completed") return { claimed: false };
-    if (existing === "processing") throw new Error(OUTBOX_EVENT_IN_PROGRESS);
-    const claimed = await client.set(key, "processing", "EX", OUTBOX_PROCESSING_TTL_SECONDS, "NX");
-    if (claimed === "OK") return { claimed: true };
+    if (existing?.startsWith("processing:")) throw new Error(OUTBOX_EVENT_IN_PROGRESS);
+    const redisClaimValue = `processing:${randomUUID()}`;
+    const claimed = await client.set(
+      key,
+      redisClaimValue,
+      "EX",
+      OUTBOX_PROCESSING_TTL_SECONDS,
+      "NX",
+    );
+    if (claimed === "OK") return { claimed: true, redisClaimValue };
     throw new Error(OUTBOX_EVENT_IN_PROGRESS);
   }
 
@@ -130,7 +152,11 @@ export class OutboxEventWorker implements OnModuleInit {
     await client.set(`outbox:consumer:v1:${eventId}`, "completed", "EX", OUTBOX_DEDUPE_TTL_SECONDS);
   }
 
-  private async releaseEvent(eventId: string, receiptId?: string): Promise<void> {
+  private async releaseEvent(
+    eventId: string,
+    receiptId?: string,
+    redisClaimValue?: string,
+  ): Promise<void> {
     if (receiptId && this.operationReceipts && this.database) {
       await this.database
         .withSystemScope(() =>
@@ -142,8 +168,13 @@ export class OutboxEventWorker implements OnModuleInit {
       return;
     }
     const client = this.redis?.getClient();
-    if (!client) return;
-    await client.del(`outbox:consumer:v1:${eventId}`).catch(() => undefined);
+    if (!client || !redisClaimValue) return;
+    const key = `outbox:consumer:v1:${eventId}`;
+    if (typeof client.eval === "function") {
+      await client.eval(RELEASE_REDIS_CLAIM_SCRIPT, 1, key, redisClaimValue).catch(() => undefined);
+    } else if ((await client.get(key).catch(() => null)) === redisClaimValue) {
+      await client.del(key).catch(() => undefined);
+    }
   }
 
   private async completeEvent(receiptId?: string): Promise<void> {
@@ -201,14 +232,26 @@ export class OutboxEventWorker implements OnModuleInit {
    * All three states are reset so the next relay tick redelivers for real.
    */
   async replayDeadLetter(eventId: string): Promise<boolean> {
+    if (!this.database || !this.repository) return false;
+    const repository = this.repository;
+    const eventResult = await this.database.withSystemScope(() => repository.findById(eventId));
+    if (eventResult.isErr() || !eventResult.value || eventResult.value.status !== "DEAD_LETTER") {
+      return false;
+    }
+    const scopeId = eventResult.value.tenantId ?? "global";
+    const requeued = await this.database.withSystemScope(() =>
+      repository.requeueDeadLetter(eventId),
+    );
+    if (!requeued) return false;
+
     const client = this.redis?.getClient();
     if (client) {
       await client.del(`outbox:consumer:v1:${eventId}`).catch(() => undefined);
     }
-    if (this.operationReceipts && this.database) {
+    if (this.operationReceipts) {
       await this.database.withSystemScope(() =>
         this.database!.runTransaction(() =>
-          this.operationReceipts!.releaseByOperationId(OUTBOX_CONSUMER_OPERATION, eventId),
+          this.operationReceipts!.releaseByOperationId(OUTBOX_CONSUMER_OPERATION, scopeId, eventId),
         ),
       );
     }
@@ -221,22 +264,25 @@ export class OutboxEventWorker implements OnModuleInit {
         this.logger.warn({ error, eventId }, "Retained dead-letter job could not be removed");
       }
     }
-    if (!this.database || !this.repository) return false;
-    const repository = this.repository;
-    return this.database.withSystemScope(() => repository.requeueDeadLetter(eventId));
+    return true;
   }
 
   private async markDeadLetter(eventId: string, error: unknown): Promise<void> {
     if (!this.database || !this.repository) return;
+    const patch: OutboxUpdatePatch = {
+      status: "DEAD_LETTER",
+      lockedAt: null,
+      nextAttemptAt: null,
+      error: error instanceof Error ? error.message : String(error),
+    };
     await this.database.withSystemScope(() =>
-      this.database!.runTransaction(() =>
-        this.repository!.updateById(eventId, {
-          status: "DEAD_LETTER",
-          lockedAt: null,
-          nextAttemptAt: null,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      ),
+      this.database!.runTransaction(async () => {
+        if (typeof this.repository!.updateIfNotPublished === "function") {
+          await this.repository!.updateIfNotPublished(eventId, patch);
+          return;
+        }
+        await this.repository!.updateById(eventId, patch as Partial<OutboxEvent>);
+      }),
     );
   }
 }

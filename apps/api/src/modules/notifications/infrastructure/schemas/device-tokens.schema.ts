@@ -1,4 +1,5 @@
-import { pgTable, text, timestamp, index, unique } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, pgTable, text, timestamp, index, unique } from "drizzle-orm/pg-core";
 
 export const deviceTokens = pgTable(
   "device_tokens",
@@ -13,9 +14,11 @@ export const deviceTokens = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("device_tokens_platform_valid", sql`${t.platform} IN ('ios', 'android', 'web')`),
+    check("device_tokens_provider_valid", sql`${t.provider} IN ('expo')`),
     index("device_tokens_user_idx").on(t.userId),
     index("device_tokens_token_idx").on(t.token),
-    unique("device_tokens_user_token_unique").on(t.userId, t.token),
+    unique("device_tokens_token_unique").on(t.token),
   ],
 );
 

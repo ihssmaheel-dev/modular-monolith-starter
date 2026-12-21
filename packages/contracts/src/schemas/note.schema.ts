@@ -5,12 +5,12 @@ export const NoteIdParamSchema = z.object({ id: z.string() });
 
 export const CreateNoteSchema = z.object({
   title: z.string().min(1, "api.note.titleRequired").max(100),
-  content: z.string().min(1, "api.note.contentRequired"),
+  content: z.string().min(1, "api.note.contentRequired").max(50_000),
 });
 
 export const UpdateNoteSchema = z.object({
   title: z.string().min(1).max(100).optional(),
-  content: z.string().min(1).optional(),
+  content: z.string().min(1).max(50_000).optional(),
 });
 
 export const NoteResponseSchema = z.object({

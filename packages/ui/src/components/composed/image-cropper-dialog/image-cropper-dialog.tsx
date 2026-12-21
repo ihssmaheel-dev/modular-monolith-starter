@@ -71,6 +71,8 @@ export function ImageCropperDialog({
   const [rotation, setRotation] = React.useState<number>(0);
   const [croppedAreaPixels, setCroppedAreaPixels] = React.useState<PixelCrop | null>(null);
   const [isProcessing, setIsProcessing] = React.useState<boolean>(false);
+  const [cropError, setCropError] = React.useState<string | null>(null);
+  const [loadedImage, setLoadedImage] = React.useState<HTMLImageElement | null>(null);
 
   const previewCanvasRef = React.useRef<HTMLCanvasElement>(null);
 
@@ -80,6 +82,7 @@ export function ImageCropperDialog({
     setRotation(0);
     setCroppedAreaPixels(null);
     setIsProcessing(false);
+    setCropError(null);
   }, []);
 
   React.useEffect(() => {
@@ -88,57 +91,78 @@ export function ImageCropperDialog({
     }
   }, [open, resetState]);
 
+  React.useEffect(() => {
+    if (!imageSrc) {
+      setLoadedImage(null);
+      return;
+    }
+    let active = true;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      if (!active) return;
+      setCropError(null);
+      setLoadedImage(img);
+    };
+    img.onerror = () => {
+      if (!active) return;
+      setLoadedImage(null);
+      setCropError("Failed to load image");
+    };
+    img.src = imageSrc;
+    return () => {
+      active = false;
+    };
+  }, [imageSrc]);
+
   const handleCropComplete = React.useCallback((_area: Area, areaPixels: Area) => {
     setCroppedAreaPixels(areaPixels);
   }, []);
 
+  const previewWidth = PREVIEW_CANVAS_SIZE;
+  const previewHeight = Math.max(
+    1,
+    Math.round(PREVIEW_CANVAS_SIZE / (aspectRatio > 0 ? aspectRatio : 1)),
+  );
+
   React.useEffect(() => {
-    if (!imageSrc || !croppedAreaPixels || !previewCanvasRef.current) return;
-    let isMounted = true;
+    if (!loadedImage || !croppedAreaPixels || !previewCanvasRef.current) return;
     const canvas = previewCanvasRef.current;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      if (!isMounted) return;
-      const rad = (rotation * Math.PI) / 180;
-      const bBoxW = Math.abs(Math.cos(rad) * img.width) + Math.abs(Math.sin(rad) * img.height);
-      const bBoxH = Math.abs(Math.sin(rad) * img.width) + Math.abs(Math.cos(rad) * img.height);
+    const rad = (rotation * Math.PI) / 180;
+    const bBoxW =
+      Math.abs(Math.cos(rad) * loadedImage.width) + Math.abs(Math.sin(rad) * loadedImage.height);
+    const bBoxH =
+      Math.abs(Math.sin(rad) * loadedImage.width) + Math.abs(Math.cos(rad) * loadedImage.height);
 
-      const rotCanvas = document.createElement("canvas");
-      rotCanvas.width = bBoxW;
-      rotCanvas.height = bBoxH;
-      const rotCtx = rotCanvas.getContext("2d");
-      if (!rotCtx) return;
+    const rotCanvas = document.createElement("canvas");
+    rotCanvas.width = bBoxW;
+    rotCanvas.height = bBoxH;
+    const rotCtx = rotCanvas.getContext("2d");
+    if (!rotCtx) return;
 
-      rotCtx.translate(bBoxW / 2, bBoxH / 2);
-      rotCtx.rotate(rad);
-      rotCtx.translate(-img.width / 2, -img.height / 2);
-      rotCtx.drawImage(img, 0, 0);
+    rotCtx.translate(bBoxW / 2, bBoxH / 2);
+    rotCtx.rotate(rad);
+    rotCtx.translate(-loadedImage.width / 2, -loadedImage.height / 2);
+    rotCtx.drawImage(loadedImage, 0, 0);
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(
-        rotCanvas,
-        croppedAreaPixels.x,
-        croppedAreaPixels.y,
-        croppedAreaPixels.width,
-        croppedAreaPixels.height,
-        0,
-        0,
-        canvas.width,
-        canvas.height,
-      );
-    };
-    img.src = imageSrc;
-
-    return () => {
-      isMounted = false;
-    };
-  }, [imageSrc, croppedAreaPixels, rotation]);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(
+      rotCanvas,
+      croppedAreaPixels.x,
+      croppedAreaPixels.y,
+      croppedAreaPixels.width,
+      croppedAreaPixels.height,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    );
+  }, [loadedImage, croppedAreaPixels, rotation, previewWidth, previewHeight]);
 
   const busy = isPending || isProcessing;
 
@@ -163,12 +187,19 @@ export function ImageCropperDialog({
   const handleSave = async () => {
     if (!imageSrc || !croppedAreaPixels) return;
     setIsProcessing(true);
+    setCropError(null);
     try {
+      const targetHeight = Math.max(
+        1,
+        Math.round(outputSize / (aspectRatio > 0 ? aspectRatio : 1)),
+      );
       const croppedFile = await getCroppedImg(imageSrc, croppedAreaPixels, rotation, {
         outputWidth: outputSize,
-        outputHeight: outputSize,
+        outputHeight: targetHeight,
       });
       await onCropComplete(croppedFile);
+    } catch {
+      setCropError("Failed to crop image");
     } finally {
       setIsProcessing(false);
     }
@@ -249,20 +280,22 @@ export function ImageCropperDialog({
                   "relative shrink-0 overflow-hidden border border-border bg-muted shadow-xs",
                   cropShape === "round" ? "rounded-full" : "rounded-md",
                 )}
-                style={{ width: PREVIEW_CANVAS_SIZE, height: PREVIEW_CANVAS_SIZE }}
+                style={{ width: previewWidth, height: previewHeight }}
               >
                 <canvas
                   ref={previewCanvasRef}
-                  width={PREVIEW_CANVAS_SIZE}
-                  height={PREVIEW_CANVAS_SIZE}
+                  width={previewWidth}
+                  height={previewHeight}
                   className="size-full object-cover"
                 />
               </div>
               <div className="min-w-0 text-xs">
                 <p className="font-medium text-foreground">{previewLabel}</p>
                 <p className="text-muted-foreground">
-                  {outputSize}×{outputSize}px • WebP
+                  {outputSize}×
+                  {Math.max(1, Math.round(outputSize / (aspectRatio > 0 ? aspectRatio : 1)))}px
                 </p>
+                {cropError && <p className="text-xs text-destructive">{cropError}</p>}
               </div>
             </div>
 

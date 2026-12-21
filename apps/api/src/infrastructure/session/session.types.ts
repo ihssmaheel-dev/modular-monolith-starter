@@ -18,4 +18,5 @@ export interface CreateSessionInput {
   ip: string;
   userAgent: string;
   deviceName: string;
+  initialJti?: string;
 }

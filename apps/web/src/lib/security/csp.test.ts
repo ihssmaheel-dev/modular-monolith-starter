@@ -15,15 +15,20 @@ describe("buildDocumentCsp", () => {
   it("allows the validated cross-origin API without allowing every HTTP origin", () => {
     const policy = buildDocumentCsp(NONCE, "http://localhost:5156/api/v1");
 
-    expect(policy).toContain("connect-src 'self' ws: wss: https: http://localhost:5156");
-    expect(policy).not.toContain("connect-src 'self' http:");
+    expect(policy).toContain("connect-src 'self' http://localhost:5156 ws://localhost:5156");
+    expect(policy).not.toMatch(/connect-src[^;]*\bhttp:(?!\/\/)/);
+    expect(policy).not.toMatch(/\bhttps:;/);
+    expect(policy).not.toMatch(/\bws:(?!\/\/)/);
+    expect(policy).not.toMatch(/\bwss:(?!\/\/)/);
   });
 
   it("allows the configured direct-upload origin without opening every HTTP origin", () => {
     const policy = buildDocumentCsp(NONCE, "http://localhost:5156/api/v1", "http://127.0.0.1:9000");
 
-    expect(policy).toContain("http://localhost:5156 http://127.0.0.1:9000");
-    expect(policy).not.toContain("connect-src 'self' http:");
+    expect(policy).toContain(
+      "connect-src 'self' http://localhost:5156 ws://localhost:5156 http://127.0.0.1:9000",
+    );
+    expect(policy).not.toMatch(/connect-src[^;]*\bhttp:(?!\/\/)/);
   });
 
   it("deduplicates API and upload origins", () => {
@@ -33,13 +38,17 @@ describe("buildDocumentCsp", () => {
       "https://app.example.com",
     );
 
-    expect(policy.match(/https:\/\/app\.example\.com/g)).toHaveLength(1);
+    const connectDirective = policy.match(/connect-src [^;]+/)?.[0] ?? "";
+    expect(connectDirective.match(/https:\/\/app\.example\.com/g)).toHaveLength(1);
   });
 
   it("keeps a root-relative API on the document origin", () => {
     const policy = buildDocumentCsp(NONCE, "/api/v1");
 
-    expect(policy).toContain("connect-src 'self' ws: wss: https:");
+    expect(policy).toContain("connect-src 'self'");
+    expect(policy).toContain("img-src 'self' data: blob:");
+    expect(policy).not.toMatch(/connect-src[^;]*\bhttps:(?!\/\/)/);
+    expect(policy).not.toMatch(/img-src[^;]*\bhttps:(?!\/\/)/);
     expect(policy).not.toContain("application.invalid");
   });
 

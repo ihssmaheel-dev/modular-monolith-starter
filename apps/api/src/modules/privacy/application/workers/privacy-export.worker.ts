@@ -63,7 +63,9 @@ export class PrivacyExportWorker {
       });
       return;
     }
-    const terminal = request.attempts >= DSR_MAX_ATTEMPTS;
+    const terminal =
+      request.attempts >= DSR_MAX_ATTEMPTS ||
+      (result.error.type === "EXPORT_FAILED" && Boolean(result.error.terminal));
     await this.database.runTransaction(() =>
       this.requests.markExportAttemptFailed(request.id, request.attempts, terminal),
     );

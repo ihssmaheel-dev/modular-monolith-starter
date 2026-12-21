@@ -39,7 +39,15 @@ export const useAuthStore = create<AuthState>()(
       partialize: (state) => ({
         accessToken: state.accessToken,
         refreshToken: state.refreshToken,
-        user: state.user,
+        user: state.user
+          ? {
+              id: state.user.id,
+              email: state.user.email,
+              name: state.user.name,
+              role: state.user.role,
+              avatarFileId: state.user.avatarFileId,
+            }
+          : null,
       }),
     },
   ),

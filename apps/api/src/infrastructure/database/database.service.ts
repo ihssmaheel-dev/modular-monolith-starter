@@ -106,15 +106,14 @@ export class DatabaseService implements OnApplicationShutdown {
       const result = await this.openTransaction(async () => {
         const inner = await fn();
         if (inner.isErr()) {
-          throw inner.error;
+          throw new InnerResultFailure(inner.error);
         }
         return inner.value;
       });
       return ok(result as T);
     } catch (error) {
-      if (error && typeof error === "object" && "type" in (error as Record<string, unknown>)) {
-        const typed = error as E;
-        return err(typed);
+      if (error instanceof InnerResultFailure) {
+        return err(error.error as E);
       }
       this.logger.error(databaseErrorMetadata(error), "Transaction failed");
       return err({ type: "TRANSACTION_FAILED" } as TransactionError);
@@ -140,13 +139,25 @@ export class DatabaseService implements OnApplicationShutdown {
       const previous =
         this.cls?.isActive() && typeof this.cls.get("tenantId") === "string"
           ? (this.cls.get("tenantId") as string)
-          : "";
+          : undefined;
       await this.setTenantContext(tenantId);
+      const restore = async () => {
+        if (previous !== undefined) {
+          await this.setTenantContext(previous);
+        } else {
+          await setTransactionConfig(this.getTx()!, "app.current_tenant", "");
+          this.cls?.set("tenantId", undefined);
+        }
+      };
+      let out: T;
       try {
-        return await fn();
-      } finally {
-        await this.setTenantContext(previous);
+        out = await fn();
+      } catch (error) {
+        await restore().catch(() => undefined);
+        throw error;
       }
+      await restore();
+      return out;
     }
     if (!this.cls) return fn();
     const current = (this.cls.isActive() ? this.cls.get() : {}) as Record<string, unknown>;
@@ -166,15 +177,17 @@ export class DatabaseService implements OnApplicationShutdown {
       async () => {
         if (!tx) return this.runTransaction(fn);
         await setTransactionConfig(tx, "app.system_scope", "true");
+        const restore = () =>
+          setTransactionConfig(tx, "app.system_scope", previousSystemScope ? "true" : "false");
+        let out: T;
         try {
-          return await fn();
-        } finally {
-          await setTransactionConfig(
-            tx,
-            "app.system_scope",
-            previousSystemScope ? "true" : "false",
-          );
+          out = await fn();
+        } catch (error) {
+          await restore().catch(() => undefined);
+          throw error;
         }
+        await restore();
+        return out;
       },
     );
   }
@@ -301,4 +314,8 @@ export class DatabaseService implements OnApplicationShutdown {
     if (!this.getTx()) return fn();
     return this.scopes.withSavepoint(fn);
   }
+}
+
+class InnerResultFailure<E> {
+  constructor(readonly error: E) {}
 }

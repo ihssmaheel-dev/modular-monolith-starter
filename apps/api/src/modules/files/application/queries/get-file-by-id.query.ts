@@ -7,6 +7,7 @@ import type { AuthenticatedUser } from "@repo/contracts";
 import { AuthorizationService } from "../../../../infrastructure/authorization";
 import { TenantContextService } from "../../../../infrastructure/database";
 import { canAccessResource } from "../../../../common/utils/resource-authorization";
+import { FileAccessRegistry } from "../../../../common/file-access/file-access.registry";
 
 @Injectable()
 export class GetFileByIdQuery {
@@ -14,6 +15,7 @@ export class GetFileByIdQuery {
     private readonly filesRepo: FilesRepository,
     @Optional() private readonly authorization?: AuthorizationService,
     @Optional() private readonly tenantContext?: TenantContextService,
+    @Optional() private readonly accessRegistry?: FileAccessRegistry,
   ) {}
 
   async execute(fileId: string, actor: AuthenticatedUser): Promise<Result<FileEntity, FileError>> {
@@ -26,15 +28,9 @@ export class GetFileByIdQuery {
       });
     }
 
+    const file = findResult.value;
     if (
-      !canAccessResource(
-        this.authorization,
-        this.tenantContext,
-        actor,
-        "files:read",
-        "file",
-        findResult.value,
-      )
+      !canAccessResource(this.authorization, this.tenantContext, actor, "files:read", "file", file)
     ) {
       return err({
         type: "FILE_NOT_FOUND",
@@ -42,6 +38,22 @@ export class GetFileByIdQuery {
       });
     }
 
-    return ok(findResult.value);
+    if (file.parentType !== "general" && file.parentId && this.accessRegistry) {
+      const checker = this.accessRegistry.getChecker(file.parentType);
+      if (!checker) {
+        return err({ type: "FILE_NOT_FOUND", message: "api.file.notFound" });
+      }
+      let allowed = false;
+      try {
+        allowed = await checker(file, actor);
+      } catch {
+        allowed = false;
+      }
+      if (!allowed) {
+        return err({ type: "FILE_NOT_FOUND", message: "api.file.notFound" });
+      }
+    }
+
+    return ok(file);
   }
 }

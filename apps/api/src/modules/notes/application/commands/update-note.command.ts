@@ -44,7 +44,7 @@ export class UpdateNoteCommand {
   ): Promise<
     Result<Note, NoteNotFound | import("../../domain/errors/note.errors").NoteEventDispatchFailed>
   > {
-    const existing = await this.getNoteById.execute(id, actor);
+    const existing = await this.getNoteById.execute(id, actor, "notes:update");
     if (existing.isErr()) return err(existing.error);
 
     existing.value.update(data);

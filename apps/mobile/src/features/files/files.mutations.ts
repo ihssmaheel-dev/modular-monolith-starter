@@ -82,5 +82,14 @@ export function useDeleteFileMutation() {
 export async function openFileDownload(id: string): Promise<void> {
   const res = await getApiClient().files.getDownloadUrl({ params: { id } });
   if (res.status !== 200 || !res.body) throw new Error("api.error.internal");
-  await Linking.openURL(res.body.downloadUrl);
+  let parsed: URL;
+  try {
+    parsed = new URL(res.body.downloadUrl);
+  } catch {
+    throw new Error("api.error.invalidRequest");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("api.error.invalidRequest");
+  }
+  await Linking.openURL(parsed.toString());
 }

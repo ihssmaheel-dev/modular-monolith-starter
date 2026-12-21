@@ -36,7 +36,6 @@ export const NAVIGATION_CONFIG: readonly NavSection[] = [
         to: FRONTEND_ROUTES.dashboard,
         icon: LayoutDashboard,
         exact: true,
-        requiresExamples: true,
       },
       {
         id: "notes",

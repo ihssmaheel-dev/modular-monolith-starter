@@ -15,9 +15,15 @@ export class UpdateMemberCommand {
     @Optional() private readonly database?: DatabaseService,
   ) {}
 
-  async execute(userId: string, role: TenantRole): Promise<Result<Membership, TenancyError>> {
-    if (!this.database) return this.persist(userId, role);
-    const result = await this.database.withResultTransaction(() => this.persist(userId, role));
+  async execute(
+    userId: string,
+    role: TenantRole,
+    actorId?: string,
+  ): Promise<Result<Membership, TenancyError>> {
+    if (!this.database) return this.persist(userId, role, actorId);
+    const result = await this.database.withResultTransaction(() =>
+      this.persist(userId, role, actorId),
+    );
     return result.mapErr((error) =>
       error.type === "TRANSACTION_FAILED" ? { type: "TENANCY_OPERATION_FAILED" } : error,
     );
@@ -26,6 +32,7 @@ export class UpdateMemberCommand {
   private async persist(
     userId: string,
     role: TenantRole,
+    actorId?: string,
   ): Promise<Result<Membership, TenancyError>> {
     const tenant = this.context.get();
     if (!tenant.tenantId) return err({ type: "TENANT_REQUIRED" });
@@ -33,18 +40,25 @@ export class UpdateMemberCommand {
     // pre-lock role read cannot safely decide whether serialization is needed.
     if (this.database) {
       return this.database.withAdvisoryLock(`tenancy:owners:${tenant.tenantId}`, () =>
-        this.updatePersisted(tenant.tenantId!, userId, role, tenant.role),
+        this.updatePersisted(tenant.tenantId!, userId, role, tenant.role, actorId),
       );
     }
-    return this.updatePersisted(tenant.tenantId!, userId, role, tenant.role);
+    return this.updatePersisted(tenant.tenantId!, userId, role, tenant.role, actorId);
   }
 
   private async updatePersisted(
     tenantId: string,
     userId: string,
     role: TenantRole,
-    actorRole: TenantRole | undefined,
+    contextRole: TenantRole | undefined,
+    actorId?: string,
   ): Promise<Result<Membership, TenancyError>> {
+    let actorRole = contextRole;
+    if (actorId) {
+      const actorMembership = await this.memberships.findMembership(tenantId, actorId);
+      if (actorMembership.isErr()) return err({ type: "TENANCY_OPERATION_FAILED" });
+      actorRole = actorMembership.value?.data.role;
+    }
     const target = await this.memberships.findMembership(tenantId, userId);
     if (target.isErr()) return err({ type: "TENANCY_OPERATION_FAILED" });
     if (!target.value) return err({ type: "MEMBERSHIP_NOT_FOUND" });

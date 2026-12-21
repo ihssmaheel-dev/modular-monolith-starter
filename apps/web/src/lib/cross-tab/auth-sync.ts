@@ -22,8 +22,15 @@ function channel(): BroadcastHandle<AuthSyncEvent> {
  * The single local sign-out teardown. Used by the header action and by the
  * cross-tab receiver alike, so every tab ends in exactly the same state.
  */
+function clearCachedAuth(): void {
+  publishChannel?.close();
+  publishChannel = null;
+}
+
 export function signOutLocally(): void {
-  getQueryClient().clear();
+  const queryClient = getQueryClient();
+  void queryClient.cancelQueries();
+  queryClient.clear();
   useTenantStore.getState().setTenantId(null);
   useAuthStore.getState().clearAuth();
 }
@@ -81,5 +88,6 @@ export function initAuthSync(options: AuthSyncOptions): () => void {
   return () => {
     unsubscribe();
     handle.close();
+    clearCachedAuth();
   };
 }

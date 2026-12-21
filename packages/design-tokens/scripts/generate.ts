@@ -84,20 +84,26 @@ function checkContrast(
   tokens: NonNullable<ReturnType<typeof tokensSchema.safeParse>>["data"] & any,
 ) {
   // Check light/dark primary vs foreground — need hex, so convert oklch to hex first
-  const pairs: Array<[string, string, string]> = [
-    ["light primary", tokens.light.primary, tokens.light["primary-foreground"]],
-    ["dark primary", tokens.dark.primary, tokens.dark["primary-foreground"]],
-    ["light foreground/background", tokens.light.foreground, tokens.light.background],
-    ["dark foreground/background", tokens.dark.foreground, tokens.dark.background],
+  const pairs: Array<[string, string, string, number]> = [
+    ["light primary", tokens.light.primary, tokens.light["primary-foreground"], 4.5],
+    ["dark primary", tokens.dark.primary, tokens.dark["primary-foreground"], 4.5],
+    ["light foreground/background", tokens.light.foreground, tokens.light.background, 4.5],
+    ["dark foreground/background", tokens.dark.foreground, tokens.dark.background, 4.5],
+    ["light card/card-foreground", tokens.light["card-foreground"], tokens.light.card, 4.5],
+    ["dark card/card-foreground", tokens.dark["card-foreground"], tokens.dark.card, 4.5],
+    ["light secondary", tokens.light["secondary-foreground"], tokens.light.secondary, 4.5],
+    ["dark secondary", tokens.dark["secondary-foreground"], tokens.dark.secondary, 4.5],
+    ["light muted", tokens.light["muted-foreground"], tokens.light.muted, 3.0],
+    ["dark muted", tokens.dark["muted-foreground"], tokens.dark.muted, 3.0],
   ];
-  for (const [label, a, b] of pairs) {
+  for (const [label, a, b, minRatio] of pairs) {
+    if (a.includes("/") || b.includes("/")) continue;
     const hexA = a.startsWith("#") ? a : oklchToHex(a);
     const hexB = b.startsWith("#") ? b : oklchToHex(b);
-    if (hexA.includes("/") || hexB.includes("/")) continue;
     const ratio = contrastRatio(hexA, hexB);
-    if (ratio < 4.5) {
+    if (ratio < minRatio) {
       console.error(
-        `Contrast check failed for ${label}: ${hexA} vs ${hexB} ratio ${ratio.toFixed(2)} < 4.5`,
+        `Contrast check failed for ${label}: ${hexA} vs ${hexB} ratio ${ratio.toFixed(2)} < ${minRatio}`,
       );
       process.exit(1);
     }
@@ -134,26 +140,40 @@ ${darkVars}
 `;
 }
 
+function toHexMap(obj: Record<string, string>, mode: "light" | "dark"): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v.includes("/")) {
+      out[k] = mode === "light" ? "#e5e5e5" : k.includes("sidebar") ? "#2a2a2a" : "#262626";
+    } else if (v.startsWith("#")) {
+      out[k] = v;
+    } else {
+      out[k] = oklchToHex(v);
+    }
+  }
+  return out;
+}
+
 function generateEmailTs(tokens: NonNullable<ReturnType<typeof loadTokens>>): string {
-  // Email keeps brand as hex, but semantic tokens from active.json
-  // For email, we want brand-derived primary to preserve colorful CTA while still single-file reskin via brand.
-  // We map email primary/ring/sidebar-primary to brand purple oklch, rest from active.
-  const brandPrimaryOklch = hexToOklch(tokens.brand.purple);
-  // For email light primary, use brand
+  // Email clients (Outlook/older Gmail) do not support CSS oklch() colors:
+  // emit static sRGB hex values while deriving primary from active.json brand.
+  const brandPrimaryHex = tokens.brand.purple.startsWith("#")
+    ? tokens.brand.purple
+    : oklchToHex(tokens.brand.purple);
   const emailLight = {
-    ...tokens.light,
-    primary: brandPrimaryOklch,
-    ring: brandPrimaryOklch,
-    "sidebar-primary": brandPrimaryOklch,
-    "sidebar-ring": brandPrimaryOklch,
-  } as any;
+    ...toHexMap(tokens.light as Record<string, string>, "light"),
+    primary: brandPrimaryHex,
+    ring: brandPrimaryHex,
+    "sidebar-primary": brandPrimaryHex,
+    "sidebar-ring": brandPrimaryHex,
+  };
   const emailDark = {
-    ...tokens.dark,
-    primary: hexToOklch(tokens.brand.purple),
-    ring: hexToOklch(tokens.brand.purple),
-    "sidebar-primary": hexToOklch(tokens.brand.purple),
-    "sidebar-ring": hexToOklch(tokens.brand.purple),
-  } as any;
+    ...toHexMap(tokens.dark as Record<string, string>, "dark"),
+    primary: brandPrimaryHex,
+    ring: brandPrimaryHex,
+    "sidebar-primary": brandPrimaryHex,
+    "sidebar-ring": brandPrimaryHex,
+  };
 
   // Keep email's previous chart/accent mapping but from active
   const shadows = tokens.shadows;
@@ -216,33 +236,8 @@ export type EmailTokens = typeof emailTokens;
 }
 
 function generateMobileTokens(tokens: NonNullable<ReturnType<typeof loadTokens>>): string {
-  const toHexMap = (obj: Record<string, string>) => {
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(obj)) {
-      // v is oklch string, convert to hex; if already hex or slash syntax, keep as is or convert
-      if (v.startsWith("#")) out[k] = v;
-      else if (v.startsWith("oklch")) out[k] = oklchToHex(v);
-      else out[k] = v; // e.g. "oklch(1 0 0 / 10%)" -> try parse, fallback
-    }
-    return out;
-  };
-
-  const lightHex = toHexMap(tokens.light as any);
-  const darkHex = toHexMap(tokens.dark as any);
-
-  // Handle alpha variants: "oklch(1 0 0 / 10%)" -> opaque fallback for RN
-  for (const [k, v] of Object.entries(tokens.light as any) as [string, string][]) {
-    if (v.includes("/")) {
-      // light alpha on white -> subtle gray border
-      lightHex[k] = "#e5e5e5";
-    }
-  }
-  for (const [k, v] of Object.entries(tokens.dark as any) as [string, string][]) {
-    if (v.includes("/")) {
-      // dark alpha on black -> subtle dark gray
-      darkHex[k] = k.includes("sidebar") ? "#2a2a2a" : "#262626";
-    }
-  }
+  const lightHex = toHexMap(tokens.light as Record<string, string>, "light");
+  const darkHex = toHexMap(tokens.dark as Record<string, string>, "dark");
 
   return `// GENERATED — do not edit manually — source: packages/design-tokens/src/presets/active.json — run pnpm theme:generate
 export const mobileTokens = {
@@ -261,23 +256,8 @@ export const darkHex = mobileTokens.dark;
 }
 
 function generateTailwindTokens(tokens: NonNullable<ReturnType<typeof loadTokens>>): string {
-  const toHexMap = (obj: Record<string, string>) => {
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(obj)) {
-      if (v.startsWith("#")) out[k] = v;
-      else if (v.startsWith("oklch")) out[k] = oklchToHex(v);
-      else out[k] = v;
-    }
-    return out;
-  };
-  const lightHex = toHexMap(tokens.light as any);
-  const darkHex = toHexMap(tokens.dark as any);
-  for (const [k, v] of Object.entries(tokens.light as any) as [string, string][]) {
-    if (v.includes("/")) lightHex[k] = "#e5e5e5";
-  }
-  for (const [k, v] of Object.entries(tokens.dark as any) as [string, string][]) {
-    if (v.includes("/")) darkHex[k] = k.includes("sidebar") ? "#2a2a2a" : "#262626";
-  }
+  const lightHex = toHexMap(tokens.light as Record<string, string>, "light");
+  const darkHex = toHexMap(tokens.dark as Record<string, string>, "dark");
   // Tailwind needs flat color map for NativeWind; we expose light as primary, dark via separate key
   return `// GENERATED — do not edit manually — source: packages/design-tokens/src/presets/active.json — run pnpm theme:generate
 module.exports = {
@@ -342,7 +322,10 @@ function main() {
         );
         ok = false;
       }
-    } catch {}
+    } catch (error) {
+      console.error(`Failed to verify ${appJsonPath}:`, error);
+      ok = false;
+    }
     if (!ok) process.exit(1);
     console.log("All generated tokens up to date.");
     return;
@@ -364,7 +347,10 @@ function main() {
     if (appJson.expo?.splash) appJson.expo.splash.backgroundColor = bg;
     if (appJson.expo?.android?.adaptiveIcon) appJson.expo.android.adaptiveIcon.backgroundColor = bg;
     writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2) + "\n");
-  } catch {}
+  } catch (error) {
+    console.error(`Failed to update ${appJsonPath}:`, error);
+    process.exit(1);
+  }
   console.log(`Generated:
   - ${webPath}
   - ${emailPath}

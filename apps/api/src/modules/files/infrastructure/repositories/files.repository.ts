@@ -55,6 +55,11 @@ export class FilesRepository extends BaseRepository<FileEntity, FileRow> {
     return result.isOk() ? result.value.items : [];
   }
 
+  async findByUploaderIncludingDeleted(uploadedBy: string, limit = 1000): Promise<FileEntity[]> {
+    const result = await this.paginate({ uploadedBy }, { page: 1, limit, includeDeleted: true });
+    return result.isOk() ? result.value.items : [];
+  }
+
   async claimPendingUpload(key: string) {
     return this.updateOne({ key, status: "pending" }, { status: "uploading" });
   }

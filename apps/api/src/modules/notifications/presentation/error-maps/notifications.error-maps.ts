@@ -7,6 +7,10 @@ export const NOTIFICATION_ERRORS: ErrorMap = {
     status: HttpStatus.INTERNAL_SERVER_ERROR,
     i18nKey: "api.notifications.sendFailed",
   },
+  NOTIFICATION_OPTED_OUT: {
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    i18nKey: "api.notifications.sendFailed",
+  },
   NOTIFICATION_FETCH_FAILED: {
     status: HttpStatus.INTERNAL_SERVER_ERROR,
     i18nKey: "api.notifications.fetchFailed",

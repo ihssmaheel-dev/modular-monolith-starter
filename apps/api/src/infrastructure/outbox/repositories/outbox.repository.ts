@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { eq, and, lt, sql } from "drizzle-orm";
+import { eq, and, lt, ne, sql } from "drizzle-orm";
 import { DatabaseService, TenantContextService, BaseRepository } from "../../database";
 import { outboxEvents, type OutboxRow } from "../schemas/outbox.schema";
 
@@ -16,6 +16,14 @@ export interface OutboxEvent {
   lockedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface OutboxUpdatePatch {
+  status?: OutboxEvent["status"];
+  lockedAt?: Date | null;
+  nextAttemptAt?: Date | null;
+  error?: string | null;
+  attempts?: number;
 }
 
 @Injectable()
@@ -110,6 +118,22 @@ export class OutboxRepository extends BaseRepository<OutboxEvent, OutboxRow> {
         updatedAt: new Date(),
       })
       .where(and(eq(outboxEvents.id, id), eq(outboxEvents.status, "DEAD_LETTER")))
+      .returning();
+    return rows.length > 0;
+  }
+
+  async updateIfNotPublished(id: string, patch: OutboxUpdatePatch): Promise<boolean> {
+    const db = this.getDb();
+    const rows = await (
+      db as unknown as {
+        update: (t: unknown) => {
+          set: (v: unknown) => { where: (c: unknown) => { returning: () => Promise<OutboxRow[]> } };
+        };
+      }
+    )
+      .update(outboxEvents)
+      .set({ ...patch, updatedAt: new Date() })
+      .where(and(eq(outboxEvents.id, id), ne(outboxEvents.status, "PUBLISHED")))
       .returning();
     return rows.length > 0;
   }

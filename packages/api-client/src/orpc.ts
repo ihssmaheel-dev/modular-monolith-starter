@@ -43,9 +43,10 @@ export function createOrpcClient(
 
       const accessToken = outcome.response?.accessToken ?? options.getAccessToken?.();
       await response.body?.cancel();
-      const retried = await fetch(withHeaders(initial, options, accessToken ?? undefined), {
+      const retried = await fetch(withHeaders(initial, options, accessToken ?? undefined, true), {
         credentials: "include",
       });
+      throwIfAborted(request.signal);
       return isCurrentScope() ? retried : discardSupersededResponse(retried);
     },
   });
@@ -87,7 +88,12 @@ function parseError(error: unknown) {
   return parsed.success ? parsed.data : undefined;
 }
 
-function withHeaders(request: Request, options: ApiClientOptions, accessToken?: string): Request {
+function withHeaders(
+  request: Request,
+  options: ApiClientOptions,
+  accessToken?: string,
+  refreshCsrf = false,
+): Request {
   const headers = new Headers(request.headers);
   const token = accessToken ?? options.getAccessToken?.();
   if (token) headers.set("authorization", `Bearer ${token}`);
@@ -96,7 +102,7 @@ function withHeaders(request: Request, options: ApiClientOptions, accessToken?: 
   headers.set("accept-language", options.getLocale?.() ?? "en");
   if (MUTATING_METHODS.has(request.method)) {
     if (!headers.has("idempotency-key")) headers.set("idempotency-key", createIdempotencyKey());
-    if (!headers.has("x-xsrf-token")) {
+    if (refreshCsrf || !headers.has("x-xsrf-token")) {
       const csrf = readCookie("XSRF-TOKEN");
       if (csrf) headers.set("x-xsrf-token", csrf);
     }
@@ -106,6 +112,7 @@ function withHeaders(request: Request, options: ApiClientOptions, accessToken?: 
 
 function canRefreshRequest(request: Request): boolean {
   const path = new URL(request.url).pathname;
+  if (path.includes(`${RPC_PATH}/telemetry/`)) return false;
   return path.endsWith(`${RPC_PATH}/auth/me`) || !path.includes(`${RPC_PATH}/auth/`);
 }
 

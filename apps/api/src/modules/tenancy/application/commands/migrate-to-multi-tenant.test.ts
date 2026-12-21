@@ -59,6 +59,7 @@ describe("migrateToMultiTenant", () => {
     };
 
     const mockTx = {
+      execute: vi.fn().mockResolvedValue(undefined),
       select: vi.fn(() => ({
         from: vi.fn((table: Record<string, unknown>) => {
           if (table.slug) return createQueryChain(() => existingOrgs);
@@ -70,9 +71,11 @@ describe("migrateToMultiTenant", () => {
         values: vi.fn((vals: unknown) => {
           if (table.slug) insertedOrg = vals as OrgFixture;
           else if (table.userEmail) insertedMemberships.push(vals as MembershipFixture);
-          const p = Promise.resolve();
+          const p = Promise.resolve([{ id: "row-1" }]);
           return {
-            onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
+            onConflictDoNothing: vi.fn(() => ({
+              returning: vi.fn().mockResolvedValue([{ id: "mem-1" }]),
+            })),
             then: (onfulfilled?: (v: unknown) => unknown, onrejected?: (e: unknown) => unknown) =>
               p.then(onfulfilled, onrejected),
             catch: (onrejected?: (e: unknown) => unknown) => p.catch(onrejected),
@@ -85,9 +88,12 @@ describe("migrateToMultiTenant", () => {
             returning: vi.fn(() => {
               if (table.content) return Promise.resolve([{ id: "note-1" }, { id: "note-2" }]);
               if (table.bucket) return Promise.resolve([{ id: "file-1" }]);
-              if (table.collectionName)
-                return Promise.resolve([{ id: "audit-1" }, { id: "audit-2" }, { id: "audit-3" }]);
               if (table.topic) return Promise.resolve([{ id: "outbox-1" }]);
+              if (table.operationId) return Promise.resolve([{ id: "rcpt-1" }]);
+              if (table.titleKey) return Promise.resolve([{ id: "notif-1" }]);
+              if (table.groupingKey) return Promise.resolve([{ id: "batch-1" }]);
+              if (table.notificationId) return Promise.resolve([{ id: "intent-1" }]);
+              if (table.subjectUserId) return Promise.resolve([{ id: "dsr-1" }]);
               return Promise.resolve([]);
             }),
           })),
@@ -111,8 +117,13 @@ describe("migrateToMultiTenant", () => {
     expect(result.membershipsCreated).toBe(2);
     expect(result.notesBackfilled).toBe(2);
     expect(result.filesBackfilled).toBe(1);
-    expect(result.auditLogsBackfilled).toBe(3);
+    expect(result.auditLogsBackfilled).toBe(0);
     expect(result.outboxEventsBackfilled).toBe(1);
+    expect(result.operationReceiptsBackfilled).toBe(1);
+    expect(result.notificationsBackfilled).toBe(1);
+    expect(result.notificationBatchesBackfilled).toBe(1);
+    expect(result.notificationDeliveryIntentsBackfilled).toBe(1);
+    expect(result.dsrRequestsBackfilled).toBe(1);
     expect(result.isDryRun).toBe(false);
 
     expect(insertedOrg).toBeDefined();

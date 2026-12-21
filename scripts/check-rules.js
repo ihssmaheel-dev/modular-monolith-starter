@@ -114,7 +114,10 @@ function checkFile(file) {
 
   const isDesignTokensScript = name.startsWith("packages/design-tokens/scripts/");
   const forbidden = [
-    [/\bas\s+any\b|:\s*any\b|<any>|\bany\[\]/, "explicit any is forbidden"],
+    [
+      /\bas\s+any\b|:\s*any\b|<any>|,\s*any\s*>|\bany\[\]|\|\s*any\b|\bany\s*\|/,
+      "explicit any is forbidden",
+    ],
     [/@ts-ignore|@ts-nocheck/, "TypeScript suppression is forbidden"],
     [/_unsafeUnwrap/, "unsafe Result unwrapping is forbidden"],
     [/console\.(log|warn|error|info|debug)\s*\(/, "console methods are forbidden"],
@@ -371,12 +374,32 @@ function checkRoutePermissions(filesToCheck) {
   for (const file of targets) {
     const source = fs.readFileSync(file, "utf8");
     if (!routePattern.test(source)) continue;
-    if (source.includes("@RequirePermission") || source.includes("@Public")) continue;
     if (source.includes("allow-authenticated-only-routes")) continue;
-    report(
-      file,
-      "controllers with routes must declare @RequirePermission (or @Public for open routes)",
-    );
+    const classIndex = source.search(/\bexport\s+class\b/);
+    const classHeader = classIndex === -1 ? "" : source.slice(0, classIndex);
+    if (classHeader.includes("@RequirePermission") || classHeader.includes("@Public")) continue;
+    const lines = source.split(/\r?\n/);
+    let missingRoute = false;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (!routePattern.test(lines[i])) continue;
+      const windowStart = Math.max(0, i - 6);
+      const windowEnd = Math.min(lines.length, i + 7);
+      const block = lines.slice(windowStart, windowEnd).join("\n");
+      if (
+        !block.includes("@RequirePermission") &&
+        !block.includes("@Public") &&
+        !block.includes("allow-authenticated-only-route")
+      ) {
+        missingRoute = true;
+        break;
+      }
+    }
+    if (missingRoute) {
+      report(
+        file,
+        "controllers with routes must declare @RequirePermission (or @Public for open routes) on every handler or class",
+      );
+    }
   }
 }
 
@@ -443,6 +466,7 @@ function checkWebFetchUsage(filesToCheck) {
       });
 
   for (const file of targets) {
+    if (isTest(file)) continue;
     if (fetchAllowlist.has(relative(file))) continue;
     const source = fs.readFileSync(file, "utf8");
     if (/\bfetch\s*\(/.test(source)) {
@@ -607,19 +631,21 @@ function checkTransportGuards(filesToCheck) {
 }
 
 function checkEnvUsage(filesToCheck) {
-  const envAllowlist = new Set(["apps/web/src/lib/env.ts"]);
+  const envAllowlist = new Set(["apps/web/src/lib/env.ts", "apps/mobile/src/lib/env.ts"]);
   const targets = filesToCheck
     ? filesToCheck.filter(
         (f) =>
-          relative(f).startsWith("apps/web/src") &&
+          (relative(f).startsWith("apps/web/src") || relative(f).startsWith("apps/mobile/src")) &&
           CODE_EXTENSIONS.has(path.extname(f)) &&
           !isTest(f),
       )
-    : fs.existsSync(path.join(ROOT, "apps/web/src"))
-      ? walk(path.join(ROOT, "apps/web/src")).filter(
-          (f) => CODE_EXTENSIONS.has(path.extname(f)) && !isTest(f),
-        )
-      : [];
+    : ["apps/web/src", "apps/mobile/src"].flatMap((dir) =>
+        fs.existsSync(path.join(ROOT, dir))
+          ? walk(path.join(ROOT, dir)).filter(
+              (f) => CODE_EXTENSIONS.has(path.extname(f)) && !isTest(f),
+            )
+          : [],
+      );
 
   for (const file of targets) {
     const rel = relative(file);
@@ -629,6 +655,12 @@ function checkEnvUsage(filesToCheck) {
       report(
         file,
         "import.meta.env is forbidden outside apps/web/src/lib/env.ts — use getWebEnv()",
+      );
+    }
+    if (rel.startsWith("apps/mobile/src") && /\bprocess\.env\b/.test(source)) {
+      report(
+        file,
+        "process.env is forbidden outside apps/mobile/src/lib/env.ts — use getMobileEnv()",
       );
     }
   }

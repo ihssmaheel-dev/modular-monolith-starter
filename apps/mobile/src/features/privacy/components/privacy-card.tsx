@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View, Text } from "react-native";
+import { Alert, View, Text } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,18 @@ export function PrivacyCard({ onAccountErased }: PrivacyCardProps) {
     onSuccess: onAccountErased,
   });
 
+  const confirmErase = () => {
+    if (!erasePassword) return;
+    Alert.alert(t("privacy.eraseAccountTitle"), t("privacy.eraseAccountDescription"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("privacy.eraseAccount"),
+        style: "destructive",
+        onPress: () => eraseMutation.mutate(erasePassword),
+      },
+    ]);
+  };
+
   return (
     <Card>
       <Text className="text-base font-bold text-foreground">{t("privacy.title")}</Text>
@@ -33,6 +45,9 @@ export function PrivacyCard({ onAccountErased }: PrivacyCardProps) {
         >
           {t("privacy.requestExport")}
         </Button>
+        {exportMutation.isError && (
+          <Text className="text-xs text-destructive">{t("api.privacy.exportFailed")}</Text>
+        )}
         <Input
           secureTextEntry
           autoComplete="password"
@@ -44,10 +59,13 @@ export function PrivacyCard({ onAccountErased }: PrivacyCardProps) {
           variant="destructive"
           loading={eraseMutation.isPending}
           disabled={!erasePassword}
-          onPress={() => eraseMutation.mutate(erasePassword)}
+          onPress={confirmErase}
         >
           {t("privacy.eraseAccount")}
         </Button>
+        {eraseMutation.isError && (
+          <Text className="text-xs text-destructive">{t("api.privacy.erasureFailed")}</Text>
+        )}
       </View>
     </Card>
   );

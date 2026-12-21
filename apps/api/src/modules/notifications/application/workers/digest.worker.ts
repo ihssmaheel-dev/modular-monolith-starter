@@ -145,8 +145,16 @@ export class DigestWorker {
       }
     }
     if (delivered.length > 0) {
-      const recorded = await this.database.withResultTransaction(() =>
-        this.notifications.updateById(notificationId, { deliveredChannels: delivered }),
+      const recorded = await this.database.withResultTransaction<void, { type: "CONFLICT" }>(
+        async () => {
+          if (this.notifications.appendDeliveredChannels) {
+            return this.notifications.appendDeliveredChannels(notificationId, delivered);
+          }
+          const updated = await this.notifications.updateById(notificationId, {
+            deliveredChannels: delivered,
+          });
+          return updated.map(() => undefined);
+        },
       );
       if (recorded.isErr())
         this.logger.warn({ batchId: window.id }, "Digest channels not recorded");

@@ -56,4 +56,28 @@ describe("GetNoteByIdQuery", () => {
       expect(result.value).toBe(note);
     }
   });
+
+  it("checks the requested note action rather than forcing notes:read", async () => {
+    const note = Note.fromPersistence({
+      id: "123",
+      title: "My Title",
+      content: "Content",
+      tenantId: "tenant-1",
+      createdBy: "owner-1",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const authorization = {
+      check: vi.fn().mockReturnValue({ allowed: false }),
+    } as unknown as AuthorizationService;
+    const restrictedQuery = new GetNoteByIdQuery(repository, authorization);
+    vi.mocked(repository.findById).mockResolvedValue(ok(note));
+
+    const result = await restrictedQuery.execute("123", ACTOR, "notes:update");
+
+    expect(result.isErr()).toBe(true);
+    expect(authorization.check).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "notes:update", resourceType: "note", resource: note }),
+    );
+  });
 });

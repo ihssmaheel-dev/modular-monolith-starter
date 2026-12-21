@@ -181,11 +181,11 @@ export function applicationFeatureModules(includeExamples = env.EXAMPLE_FEATURES
     },
     {
       provide: APP_INTERCEPTOR,
-      useClass: DatabaseTransactionInterceptor,
+      useClass: IdempotencyInterceptor,
     },
     {
       provide: APP_INTERCEPTOR,
-      useClass: IdempotencyInterceptor,
+      useClass: DatabaseTransactionInterceptor,
     },
     {
       provide: APP_INTERCEPTOR,

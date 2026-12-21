@@ -1,4 +1,14 @@
-import { pgTable, text, timestamp, pgEnum, index, integer, unique } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  pgTable,
+  text,
+  timestamp,
+  pgEnum,
+  index,
+  integer,
+  unique,
+} from "drizzle-orm/pg-core";
 import { notifications } from "./notifications.schema";
 
 export const notificationChannelEnum = pgEnum("notification_channel", ["inApp", "email", "push"]);
@@ -28,6 +38,7 @@ export const notificationDeliveryIntents = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("notification_delivery_attempts_non_negative", sql`${t.attempts} >= 0`),
     unique("notification_delivery_channel_unique").on(t.notificationId, t.channel),
     index("notification_delivery_pending_idx").on(t.status, t.nextAttemptAt, t.createdAt),
     index("notification_delivery_retention_idx").on(t.status, t.updatedAt),

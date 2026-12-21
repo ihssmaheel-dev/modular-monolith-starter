@@ -7,6 +7,7 @@ import {
   MILLISECONDS_PER_HOUR,
   type AuthenticatedUser,
 } from "@repo/contracts";
+import type { Locale } from "@repo/i18n";
 import { GetUserByIdQuery } from "../queries/get-user-by-id.query";
 import { GetUserByEmailQuery } from "../queries/get-user-by-email.query";
 import { UsersRepository } from "../../infrastructure/repositories/users.repository";
@@ -56,6 +57,7 @@ export class RequestEmailChangeCommand {
   async execute(
     actor: AuthenticatedUser,
     newEmail: string,
+    locale?: Locale,
   ): Promise<Result<void, UserNotFound | EmailTaken | TransactionError>> {
     // Normalize before the uniqueness check; the database also enforces
     // normalization and case-insensitive uniqueness for concurrent writes.
@@ -78,17 +80,17 @@ export class RequestEmailChangeCommand {
     const html = await render(
       React.createElement(VerifyEmail, {
         verifyLink: confirmLink,
-        preview: this.i18n.t("email.changeEmail.preview"),
-        heading: this.i18n.t("email.changeEmail.heading"),
-        body: this.i18n.t("email.changeEmail.body"),
-        buttonText: this.i18n.t("email.changeEmail.buttonText"),
+        preview: this.i18n.t("email.changeEmail.preview", locale),
+        heading: this.i18n.t("email.changeEmail.heading", locale),
+        body: this.i18n.t("email.changeEmail.body", locale),
+        buttonText: this.i18n.t("email.changeEmail.buttonText", locale),
       }),
     );
 
     try {
       const sent = await this.emailService.send({
         to: email,
-        subject: this.i18n.t("email.changeEmail.subject"),
+        subject: this.i18n.t("email.changeEmail.subject", locale),
         html,
       });
       if (sent.isErr()) {

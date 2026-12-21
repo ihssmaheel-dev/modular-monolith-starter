@@ -48,53 +48,65 @@ export class RequestOrganizationErasureCommand {
     );
   }
 
-  private async persist(
+  private persist(
     actor: AuthenticatedUser,
     organizationId: string,
     confirmationName: string,
   ): Promise<Result<DsrRequest, PrivacyError>> {
-    // Owner check against trusted membership reads (paginated past the
-    // first page). The route guard cannot decide this: TenantAgnostic
-    // routes carry no tenant role, so the command is the single enforcement
-    // point, for every role including global admins.
-    const access = await this.findAccess(actor, organizationId);
-    if (access.isErr()) return err({ type: "ERASURE_FAILED" });
-    if (!access.value || access.value.role !== "owner") {
-      return err({ type: "ORG_ERASE_FORBIDDEN" });
+    const run = async (): Promise<Result<DsrRequest, PrivacyError>> => {
+      // Owner check against trusted membership reads (paginated past the
+      // first page). The route guard cannot decide this: TenantAgnostic
+      // routes carry no tenant role, so the command is the single enforcement
+      // point, for every role including global admins.
+      const access = await this.findAccess(actor, organizationId);
+      if (access.isErr()) return err({ type: "ERASURE_FAILED" });
+      if (!access.value || access.value.role !== "owner") {
+        return err({ type: "ORG_ERASE_FORBIDDEN" });
+      }
+      if (access.value.organization.data.name !== confirmationName) {
+        return err({ type: "INVALID_CONFIRMATION" });
+      }
+
+      const existing = await this.requests.findPendingOrganizationErasure?.(organizationId);
+      if (existing) {
+        if (existing.isErr()) return err({ type: "ERASURE_FAILED" });
+        if (existing.value) return err({ type: "ERASURE_ALREADY_REQUESTED" });
+      }
+
+      const scrubbed = await this.deleteOrganizationData.execute(organizationId);
+      if (scrubbed.isErr()) return err({ type: "ERASURE_FAILED" });
+
+      const expiresAt = new Date(Date.now() + GRACE_DAYS * 24 * 60 * 60 * 1000);
+      const created = await this.requests.create({
+        type: "ORGANIZATION_ERASURE",
+        status: "REQUESTED",
+        subjectUserId: actor.sub,
+        tenantId: organizationId,
+        expiresAt,
+      });
+      if (created.isErr()) return err({ type: "ERASURE_FAILED" });
+
+      const dispatched = await this.outbox.dispatchGlobal(
+        "privacy.organization.erasure.requested",
+        new OrganizationErasureRequestedEvent(created.value.id, organizationId, actor.sub),
+      );
+      if (dispatched.isErr()) return err({ type: "ERASURE_FAILED" });
+
+      await this.emitMutated({
+        collectionName: "dsr_requests",
+        documentId: created.value.id,
+        action: "CREATE",
+        actorId: actor.sub,
+        tenantId: organizationId,
+        before: null,
+        after: { id: created.value.id, type: "ORGANIZATION_ERASURE", status: "REQUESTED" },
+      });
+      return ok(created.value);
+    };
+    if (this.database?.withAdvisoryLock) {
+      return this.database.withAdvisoryLock(`privacy:org-erasure:${organizationId}`, run);
     }
-    if (access.value.organization.data.name !== confirmationName) {
-      return err({ type: "INVALID_CONFIRMATION" });
-    }
-
-    const scrubbed = await this.deleteOrganizationData.execute(organizationId);
-    if (scrubbed.isErr()) return err({ type: "ERASURE_FAILED" });
-
-    const expiresAt = new Date(Date.now() + GRACE_DAYS * 24 * 60 * 60 * 1000);
-    const created = await this.requests.create({
-      type: "ORGANIZATION_ERASURE",
-      status: "REQUESTED",
-      subjectUserId: actor.sub,
-      tenantId: organizationId,
-      expiresAt,
-    });
-    if (created.isErr()) return err({ type: "ERASURE_FAILED" });
-
-    const dispatched = await this.outbox.dispatchGlobal(
-      "privacy.organization.erasure.requested",
-      new OrganizationErasureRequestedEvent(created.value.id, organizationId, actor.sub),
-    );
-    if (dispatched.isErr()) return err({ type: "ERASURE_FAILED" });
-
-    await this.emitMutated({
-      collectionName: "dsr_requests",
-      documentId: created.value.id,
-      action: "CREATE",
-      actorId: actor.sub,
-      tenantId: organizationId,
-      before: null,
-      after: { id: created.value.id, type: "ORGANIZATION_ERASURE", status: "REQUESTED" },
-    });
-    return ok(created.value);
+    return run();
   }
 
   private async findAccess(

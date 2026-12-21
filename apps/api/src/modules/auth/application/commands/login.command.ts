@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ok, err, Result } from "neverthrow";
 import { z } from "zod";
@@ -46,11 +47,13 @@ export class LoginCommand {
     if (!user.isEmailVerified) {
       return this.rejectCredentials(data.email);
     }
+    const initialJti = randomUUID();
     const session = await this.sessions.create({
       userId: user.id,
       ip: device.ip ?? "unknown",
       userAgent: device.userAgent ?? "unknown",
       deviceName: device.deviceName ?? "unknown",
+      initialJti,
     });
     if (session.isErr()) return err({ type: "SESSION_UNAVAILABLE" });
     await this.lockoutService.resetAttempts(data.email);
@@ -61,7 +64,7 @@ export class LoginCommand {
       user.role,
       user.authVersion,
     );
-    const refreshToken = signRefreshToken(user.id, user.authVersion, session.value.id);
+    const refreshToken = signRefreshToken(user.id, user.authVersion, session.value.id, initialJti);
 
     this.metricsService.incrementCounter(
       "auth_successful_logins_total",

@@ -35,7 +35,7 @@ export const UnreadCountResponseSchema = z.object({
 });
 
 export const PreferenceItemSchema = z.object({
-  category: z.string().min(1),
+  category: z.string().min(1).max(64),
   inApp: z.boolean(),
   email: z.boolean(),
   push: z.boolean(),

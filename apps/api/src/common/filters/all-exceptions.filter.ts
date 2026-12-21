@@ -57,6 +57,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       );
     }
 
+    if (response.sent || response.raw?.headersSent) {
+      return;
+    }
+
     response.header(REQUEST_ID_HEADER, requestId);
     if (traceId) response.header(TRACE_ID_HEADER, traceId);
     if (envelope.errorRef) response.header(ERROR_REF_HEADER, envelope.errorRef);
@@ -81,7 +85,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
   }
 
   private isOrpcRequest(request: FastifyRequest): boolean {
-    return (request.url?.split("?")[0] ?? "").includes("/rpc/");
+    const pathname = request.url?.split("?")[0] ?? "";
+    return /^\/(?:api\/v\d+\/)?rpc(?:\/|$)/.test(pathname);
   }
 
   private requestId(request: FastifyRequest): string {

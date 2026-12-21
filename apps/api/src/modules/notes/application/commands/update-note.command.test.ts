@@ -69,6 +69,7 @@ describe("UpdateNoteCommand", () => {
 
     // Assert
     expect(result.isOk()).toBe(true);
+    expect(getNoteById.execute).toHaveBeenCalledWith("123", ACTOR, "notes:update");
     if (result.isOk()) {
       expect(result.value.title).toBe("New Title");
     }

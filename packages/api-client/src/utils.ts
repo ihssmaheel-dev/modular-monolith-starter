@@ -11,6 +11,11 @@ export function throwIfAborted(signal?: AbortSignal | null): void {
 
 export function createIdempotencyKey(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
@@ -41,7 +46,13 @@ export function getTransferHeaders(
 export function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const encoded = document.cookie.split("; ").find((entry) => entry.startsWith(`${name}=`));
-  return encoded ? decodeURIComponent(encoded.slice(name.length + 1)) : null;
+  if (!encoded) return null;
+  const raw = encoded.slice(name.length + 1);
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }
 
 export function normalizePagination(query?: Partial<PaginationQuery>): PaginationQuery {

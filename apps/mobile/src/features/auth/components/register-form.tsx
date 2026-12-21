@@ -107,7 +107,9 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
       <Pressable
         className="rounded-lg bg-primary py-3 disabled:opacity-50"
         disabled={mutation.isPending}
-        onPress={form.handleSubmit((data) => mutation.mutate(data))}
+        onPress={() => {
+          void form.handleSubmit((data) => mutation.mutate(data))();
+        }}
       >
         <Text className="text-center font-semibold text-primary-foreground">
           {mutation.isPending ? t("auth.creatingAccount") : t("auth.createAccount")}

@@ -7,7 +7,7 @@ const emptyStringAsUndefined = (value: unknown): unknown =>
   typeof value === "string" && value.trim().length === 0 ? undefined : value;
 
 function isSupportedWebApiUrl(value: string): boolean {
-  if (value.startsWith("/") && !value.startsWith("//")) {
+  if (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) {
     const parsed = new URL(value, "https://application.invalid");
     return parsed.search.length === 0 && parsed.hash.length === 0;
   }

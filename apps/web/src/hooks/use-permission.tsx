@@ -20,7 +20,12 @@ export function useUserPermissions(): Permission[] {
   const currentOrg = orgsQuery.data?.items?.find((o) => o.id === tenantId);
   const tenantRole = currentOrg?.role;
 
-  return resolveUserPermissions(user?.role, tenantRole);
+  return resolveUserPermissions(
+    user?.role,
+    tenantRole,
+    [],
+    isMultiTenant && tenantId ? "tenant" : "global",
+  );
 }
 
 export function usePermission(

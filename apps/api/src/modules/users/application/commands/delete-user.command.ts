@@ -30,8 +30,9 @@ export class DeleteUserCommand {
 
   async execute(
     id: string,
+    actorId?: string,
   ): Promise<Result<void, UserNotFound | UserOwnsOrganization | UserEventDispatchFailed>> {
-    const operation = () => this.persist(id);
+    const operation = () => this.persist(id, actorId);
     if (!this.database) {
       const result = await operation();
       if (result.isOk()) await this.cacheService.invalidateGlobal(`user:${id}`);
@@ -52,6 +53,7 @@ export class DeleteUserCommand {
 
   private async persist(
     id: string,
+    actorId?: string,
   ): Promise<Result<void, UserNotFound | UserOwnsOrganization | UserEventDispatchFailed>> {
     const existing = await this.getUserById.execute(id);
     if (existing.isErr()) return err(existing.error);
@@ -60,7 +62,10 @@ export class DeleteUserCommand {
       if (allowed.isErr()) return err(allowed.error);
     }
 
-    if (this.incrementAuthVersion) await this.incrementAuthVersion.execute(id);
+    if (this.incrementAuthVersion) {
+      const version = await this.incrementAuthVersion.execute(id);
+      if (version.isErr()) return err({ type: "USER_NOT_FOUND", userId: id });
+    }
     if (this.sessions && this.database) {
       await this.database.runAfterCommit(
         () => this.sessions!.revokeAllForUser(id),
@@ -79,7 +84,7 @@ export class DeleteUserCommand {
       collectionName: "users",
       documentId: id,
       action: "DELETE",
-      actorId: id,
+      actorId: actorId ?? id,
       tenantId: undefined,
       before: { id, email: existing.value.email },
       after: null,

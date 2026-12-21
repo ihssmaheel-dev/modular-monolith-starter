@@ -20,6 +20,7 @@ export const notificationBatches = pgTable(
   (t) => [
     index("notification_batches_open_idx").on(t.status, t.windowEndsAt),
     index("notification_batches_user_idx").on(t.userId),
+    index("notification_batches_tenant_idx").on(t.tenantId),
     index("notification_batches_user_grouping_status_idx").on(t.userId, t.groupingKey, t.status),
     uniqueIndex("notification_batches_open_grouping_unique")
       .on(t.userId, t.groupingKey)

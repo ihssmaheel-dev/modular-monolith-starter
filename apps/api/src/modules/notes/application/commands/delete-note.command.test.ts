@@ -69,6 +69,7 @@ describe("DeleteNoteCommand", () => {
 
     // Assert
     expect(result.isOk()).toBe(true);
+    expect(getNoteById.execute).toHaveBeenCalledWith("123", ACTOR, "notes:delete");
     expect(repository.softDeleteById).toHaveBeenCalledWith("123");
   });
 

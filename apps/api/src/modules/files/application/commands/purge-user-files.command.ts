@@ -33,7 +33,7 @@ export class PurgeUserFilesCommand {
     let deleted = 0;
     for (;;) {
       const batch = await this.database.withTransaction(() =>
-        this.files.findByUploader(userId, PURGE_BATCH_LIMIT),
+        this.files.findByUploaderIncludingDeleted(userId, PURGE_BATCH_LIMIT),
       );
       if (batch.isErr()) return err(batch.error);
       const items = batch.value;

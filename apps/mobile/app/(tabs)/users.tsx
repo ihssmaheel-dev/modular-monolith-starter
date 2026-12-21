@@ -77,7 +77,7 @@ export default function Users() {
                 <Text className="text-sm font-medium">{t("common.next")}</Text>
               </Pressable>
             </View>
-          ) : null
+          ) : undefined
         }
       />
     </View>

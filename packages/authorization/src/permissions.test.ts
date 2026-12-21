@@ -8,9 +8,9 @@ describe("Permissions Engine", () => {
       expect(matchesPermission("notes:create", "notes:delete")).toBe(false);
     });
 
-    it("matches global wildcard * and admin", () => {
+    it("matches global wildcard * without treating bare admin as wildcard", () => {
       expect(matchesPermission("*", "notes:create")).toBe(true);
-      expect(matchesPermission("admin", "team:manage")).toBe(true);
+      expect(matchesPermission("admin", "team:manage")).toBe(false);
     });
 
     it("matches namespace wildcard e.g. notes:*", () => {
@@ -51,17 +51,31 @@ describe("Permissions Engine", () => {
       expect(perms).toContain(Permissions.TEAM_MANAGE);
     });
 
-    it("resolves tenant member permissions", () => {
-      const perms = resolveUserPermissions("user", "member");
+    it("resolves tenant member permissions in tenant scope", () => {
+      const perms = resolveUserPermissions("user", "member", [], "tenant");
       expect(perms).toContain(Permissions.FILES_UPLOAD);
       expect(perms).toContain(Permissions.TEAM_READ);
       expect(perms).not.toContain(Permissions.TEAM_MANAGE);
+      expect(hasPermission(perms, Permissions.INVITATIONS_READ)).toBe(false);
     });
 
-    it("resolves tenant admin permissions", () => {
-      const perms = resolveUserPermissions("user", "admin");
+    it("resolves tenant admin permissions without owner-destructive capabilities", () => {
+      const perms = resolveUserPermissions("user", "admin", [], "tenant");
       expect(perms).toContain(Permissions.TEAM_INVITE);
       expect(perms).toContain(Permissions.TEAM_MANAGE);
+      expect(perms).not.toContain(Permissions.ORGANIZATIONS_DELETE);
+      expect(perms).not.toContain(Permissions.PRIVACY_ERASE_TENANT);
+      expect(perms).not.toContain(Permissions.PRIVACY_PURGE_EXECUTE);
+    });
+
+    it("does not merge tenantRole permissions in global scope", () => {
+      const perms = resolveUserPermissions("user", "owner", [], "global");
+      expect(perms).not.toContain(Permissions.TEAM_MANAGE);
+      expect(perms).not.toContain(Permissions.ORGANIZATIONS_DELETE);
+    });
+
+    it("ignores prototype keys such as toString or constructor in roles", () => {
+      expect(resolveUserPermissions("toString", "constructor", [], "tenant")).toEqual([]);
     });
 
     it("accepts well-formed module permissions and rejects malformed values", () => {

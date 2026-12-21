@@ -33,7 +33,6 @@ export class GetPreferencesQuery {
         );
       }
       const defaults = defaultPreferencesForUser(userId);
-      await this.preferences.upsertDefaults(defaults);
       return ok(
         defaults.map((row) => ({
           category: row.category,

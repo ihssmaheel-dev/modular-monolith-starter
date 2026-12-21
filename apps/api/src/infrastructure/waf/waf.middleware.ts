@@ -12,12 +12,17 @@ export class WafMiddleware implements NestMiddleware {
   constructor(private readonly i18n: I18nService) {}
 
   async use(req: FastifyRequest, res: FastifyReply, next: () => void): Promise<void> {
+    if (!this.inspect(req, res)) return;
+    next();
+  }
+
+  inspect(req: FastifyRequest, res: FastifyReply): boolean {
     const url = req.url ?? "";
     const lang = req.headers["accept-language"] as string | undefined;
 
     if (url.length > MAX_URL_LENGTH) {
       this.reject(res, req, "api.error.urlTooLong", lang);
-      return;
+      return false;
     }
 
     // This middleware enforces request shape, depth, header, and operator-key
@@ -28,7 +33,7 @@ export class WafMiddleware implements NestMiddleware {
     if (Object.keys(query).length > 0) {
       if (scanObject(query).length > 0) {
         this.reject(res, req, "api.error.invalidRequest", lang);
-        return;
+        return false;
       }
     }
 
@@ -36,18 +41,24 @@ export class WafMiddleware implements NestMiddleware {
     if (body && typeof body === "object") {
       if (scanObject(body).length > 0) {
         this.reject(res, req, "api.error.invalidRequest", lang);
-        return;
+        return false;
       }
     }
 
     for (const [, value] of Object.entries(req.headers)) {
-      if (typeof value === "string" && containsPattern(value, HEADER_INJECTION_PATTERNS)) {
-        this.reject(res, req, "api.error.invalidHeader", lang);
-        return;
+      const candidates = Array.isArray(value) ? value : [value];
+      for (const candidate of candidates) {
+        if (
+          typeof candidate === "string" &&
+          containsPattern(candidate, HEADER_INJECTION_PATTERNS)
+        ) {
+          this.reject(res, req, "api.error.invalidHeader", lang);
+          return false;
+        }
       }
     }
 
-    next();
+    return true;
   }
 
   private reject(

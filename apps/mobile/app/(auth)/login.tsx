@@ -96,6 +96,7 @@ export default function Login() {
           <Text className="text-sm text-destructive">{t(mutation.error.message)}</Text>
         )}
         {mutation.isError &&
+          mutation.error.message.includes("emailNotVerified") &&
           (resendMutation.isSuccess ? (
             <Text className="text-sm text-muted-foreground">{t("auth.verificationSent")}</Text>
           ) : (
@@ -110,11 +111,20 @@ export default function Login() {
           ))}
         <Button
           loading={mutation.isPending}
-          onPress={form.handleSubmit((data) => mutation.mutate(data))}
+          onPress={() => {
+            void form.handleSubmit((data) => mutation.mutate(data))();
+          }}
         >
           {mutation.isPending ? t("auth.signingIn") : t("auth.signIn")}
         </Button>
-        <Link href="/(auth)/register" className="text-center text-sm text-muted-foreground">
+        <Link
+          href={
+            inviteToken
+              ? { pathname: "/(auth)/register", params: { inviteToken } }
+              : "/(auth)/register"
+          }
+          className="text-center text-sm text-muted-foreground"
+        >
           {t("auth.noAccount")} {t("auth.register")}
         </Link>
       </Card>

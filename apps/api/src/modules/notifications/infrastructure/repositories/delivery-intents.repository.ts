@@ -97,6 +97,27 @@ export class DeliveryIntentsRepository {
     return true;
   }
 
+  async markSkipped(intent: NotificationDeliveryIntent, reason: string): Promise<boolean> {
+    const db = this.database.getTx() ?? this.database.getDb();
+    const completed = await db
+      .update(notificationDeliveryIntents)
+      .set({
+        status: "delivered",
+        lockedAt: null,
+        lastError: reason.slice(0, 1000),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(notificationDeliveryIntents.id, intent.id),
+          eq(notificationDeliveryIntents.status, "processing"),
+          eq(notificationDeliveryIntents.attempts, intent.attempts),
+        ),
+      )
+      .returning({ id: notificationDeliveryIntents.id });
+    return completed.length > 0;
+  }
+
   async getBacklogStats(): Promise<{ pending: number; dead: number; oldestPendingAt?: Date }> {
     const db = this.database.getTx() ?? this.database.getDb();
     const result = await db.execute(sql`SELECT

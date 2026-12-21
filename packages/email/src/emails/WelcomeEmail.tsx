@@ -27,7 +27,10 @@ export function WelcomeEmail({ loginUrl, preview, greeting, body, buttonText }: 
           },
         }}
       >
-        <Body className="bg-white my-auto mx-auto font-sans">
+        <Body
+          className="my-auto mx-auto font-sans"
+          style={{ backgroundColor: emailTokens.light.background }}
+        >
           <Container
             className="border border-solid rounded my-[40px] mx-auto p-[20px] w-[465px]"
             style={{ borderColor: emailTokens.light.border }}

@@ -200,4 +200,21 @@ describe("Unified Authorization Engine (RBAC + ReBAC + ABAC)", () => {
     );
     expect(decision).toMatchObject({ allowed: true, reason: "REBAC_RELATION" });
   });
+
+  it("ignores raw entity .type overrides when resourceType is explicitly provided", () => {
+    const spoofed = {
+      type: "request",
+      id: "note-spoof",
+      tenantId: "tenant-acme",
+      ownerId: "user-other",
+    };
+    const decision = evaluateAuthorization({
+      principal: bob,
+      action: "files:read",
+      resourceType: "note",
+      resource: spoofed,
+    });
+    expect(decision.allowed).toBe(false);
+    expect(decision.reason).toBe("DEFAULT_DENY");
+  });
 });

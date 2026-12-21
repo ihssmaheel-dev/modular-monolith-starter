@@ -61,6 +61,7 @@ export class AuthController {
     private readonly i18n: I18nService,
   ) {}
 
+  // allow-authenticated-only-route
   @Get("me")
   @HttpCode(HttpStatus.OK)
   @ResponseSchema(CurrentUserResponseSchema)
@@ -120,6 +121,7 @@ export class AuthController {
     return value;
   }
 
+  // allow-authenticated-only-route
   @Post("logout")
   @HttpCode(HttpStatus.OK)
   @NoDatabaseTransaction()

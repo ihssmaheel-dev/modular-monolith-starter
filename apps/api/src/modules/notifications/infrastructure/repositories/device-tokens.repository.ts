@@ -54,7 +54,7 @@ export class DeviceTokensRepository extends BaseRepository<DeviceToken, DeviceTo
       db as unknown as {
         insert: (t: unknown) => {
           values: (v: unknown) => {
-            onConflictDoNothing: (o: unknown) => Promise<void>;
+            onConflictDoUpdate: (o: unknown) => Promise<void>;
           };
         };
       }
@@ -70,12 +70,19 @@ export class DeviceTokensRepository extends BaseRepository<DeviceToken, DeviceTo
         createdAt: now,
         updatedAt: now,
       })
-      .onConflictDoNothing({ target: [deviceTokens.userId, deviceTokens.token] });
+      .onConflictDoUpdate({
+        target: deviceTokens.token,
+        set: {
+          userId: input.userId,
+          platform: input.platform,
+          provider: input.provider,
+          lastSeenAt: now,
+          updatedAt: now,
+        },
+      });
     const found = await this.findOne({ userId: input.userId, token: input.token });
     if (found.isErr() || !found.value) return found as Result<DeviceToken, never>;
-    const touched = await this.updateById(found.value.id, { lastSeenAt: new Date() });
-    if (touched.isErr() || !touched.value) return ok(found.value);
-    return ok(touched.value);
+    return ok(found.value);
   }
 
   async deleteByUserAndToken(userId: string, token: string): Promise<boolean> {

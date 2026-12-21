@@ -45,7 +45,7 @@ export class AttachFileToNoteCommand {
     const operation = async (): Promise<
       Result<FileEntity, NoteNotFound | FileError | TransactionError>
     > => {
-      const note = await this.getNoteById.execute(noteId, actor);
+      const note = await this.getNoteById.execute(noteId, actor, "notes:update");
       if (note.isErr() || !note.value) return err({ type: "NOTE_NOT_FOUND", noteId });
       if (slot) {
         const replaced = await this.replaceSlot(noteId, slot, actor);

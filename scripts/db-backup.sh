@@ -21,12 +21,15 @@ test -s "$TEMP_FILE"
 mv -- "$TEMP_FILE" "$FILE"
 echo "Backup complete: $FILE"
 ls -lh "$FILE"
-# Preserve literal paths (including spaces) and prune only archives in this directory.
-find "$BACKUP_DIR" -maxdepth 1 -type f -name 'pg_backup_*.sql.gz' -printf '%T@ %p\0' |
-  sort -zrn |
-  tail -z -n +$((RETENTION_COUNT + 1)) |
-  cut -z -d ' ' -f 2- |
-  while IFS= read -r -d '' expired; do
-    rm -f -- "$expired"
-  done
+# Preserve literal paths (including spaces) without GNU-only find flags.
+kept=0
+shopt -s nullglob
+while IFS= read -r archive; do
+  [[ -f "$archive" ]] || continue
+  kept=$((kept + 1))
+  if (( kept > RETENTION_COUNT )); then
+    rm -f -- "$archive"
+  fi
+done < <(ls -1t "$BACKUP_DIR"/pg_backup_*.sql.gz 2>/dev/null || true)
+shopt -u nullglob
 echo "Retention: kept newest $RETENTION_COUNT backups in $BACKUP_DIR"

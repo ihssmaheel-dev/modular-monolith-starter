@@ -37,6 +37,7 @@ export class DomainEventFanoutListener {
           : undefined,
       });
       if (result.isErr()) {
+        if (result.error.type === "NOTIFICATION_OPTED_OUT") return ok(undefined);
         this.logger.warn({ error: result.error }, "Welcome notification failed");
         return err(result.error);
       }
@@ -58,7 +59,8 @@ export class DomainEventFanoutListener {
   ): Promise<Result<void, unknown>> {
     try {
       const user = await this.getUserByEmail.execute(event.email);
-      if (user.isErr() || !user.value) return ok(undefined);
+      if (user.isErr()) return err(user.error);
+      if (!user.value) return ok(undefined);
       const result = await this.notify.execute({
         userId: user.value.id,
         tenantId: event.tenantId,
@@ -74,6 +76,7 @@ export class DomainEventFanoutListener {
           : undefined,
       });
       if (result.isErr()) {
+        if (result.error.type === "NOTIFICATION_OPTED_OUT") return ok(undefined);
         this.logger.warn({ error: result.error }, "Invitation notification failed");
         return err(result.error);
       }
@@ -102,6 +105,7 @@ export class DomainEventFanoutListener {
           : undefined,
       });
       if (result.isErr()) {
+        if (result.error.type === "NOTIFICATION_OPTED_OUT") return ok(undefined);
         this.logger.warn({ error: result.error }, "Export-ready notification failed");
         return err(result.error);
       }

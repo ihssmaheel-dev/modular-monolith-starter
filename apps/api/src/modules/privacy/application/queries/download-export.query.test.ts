@@ -79,6 +79,9 @@ describe("DownloadExportQuery", () => {
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) expect(result.error.type).toBe("DSR_EXPIRED");
-    expect(requests.updateById).toHaveBeenCalledWith("dsr-1", { status: "EXPIRED" });
+    expect(requests.updateById).toHaveBeenCalledWith("dsr-1", {
+      status: "EXPIRED",
+      payload: null,
+    });
   });
 });

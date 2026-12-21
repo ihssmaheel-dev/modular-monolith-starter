@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { RouteErrorFallback } from "@/components/error-boundary";
 import { notesListQuery } from "@/features/notes/notes.queries";
 import { DashboardHeader } from "@/features/dashboard/components/dashboard-header";
 import { NotesCountWidget } from "@/features/dashboard/components/notes-count-widget";
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/_app/dashboard")({
       <div className="h-40 animate-pulse rounded-lg bg-muted" />
     </div>
   ),
+  errorComponent: RouteErrorFallback,
   component: DashboardPage,
 });
 

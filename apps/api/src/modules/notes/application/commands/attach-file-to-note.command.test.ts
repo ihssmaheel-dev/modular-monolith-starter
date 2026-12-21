@@ -69,7 +69,7 @@ describe("AttachFileToNoteCommand", () => {
     const result = await command.execute("note-1", "file-1", ACTOR);
 
     expect(result.isOk()).toBe(true);
-    expect(getNoteById.execute).toHaveBeenCalledWith("note-1", ACTOR);
+    expect(getNoteById.execute).toHaveBeenCalledWith("note-1", ACTOR, "notes:update");
     expect(linkFile.execute).toHaveBeenCalledWith(
       "file-1",
       { parentType: "note", parentId: "note-1" },

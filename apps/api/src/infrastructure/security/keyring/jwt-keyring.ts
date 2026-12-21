@@ -40,7 +40,7 @@ export function verifyJwtWithKeyring(
 function verificationSecrets(token: string, keyring: JwtKeyring): string[] {
   const keyId = readKeyId(token);
   if (keyId) {
-    const secret = keyring.keys[keyId];
+    const secret = Object.hasOwn(keyring.keys, keyId) ? keyring.keys[keyId] : undefined;
     return secret ? [secret] : [];
   }
   return [keyring.legacySecret];

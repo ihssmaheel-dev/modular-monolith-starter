@@ -207,6 +207,15 @@ export class PurgeExpiredErasuresCommand {
         new OrganizationPurgedEvent(request.id, tenantId),
       );
       if (dispatched.isErr()) return err({ type: "PURGE_FAILED" });
+      await this.emitMutated({
+        collectionName: "dsr_requests",
+        documentId: request.id,
+        action: "UPDATE",
+        actorId: undefined,
+        tenantId,
+        before: { id: request.id, status: request.status },
+        after: { id: request.id, status: "FULFILLED" },
+      });
       return ok(undefined);
     };
     const result = await this.database.withResultTransaction(finalize);

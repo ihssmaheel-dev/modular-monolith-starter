@@ -20,12 +20,14 @@ export const filePolicies: Policy[] = [
   },
   {
     id: "file-avatar-read",
-    description: "Allow authenticated users to read and download avatars",
+    description: "Allow authenticated users within the same tenant scope to read avatars",
     resourceType: "file",
     action: "files:read",
     effect: "ALLOW",
-    condition: ({ resource }) => {
+    condition: ({ principal, resource }) => {
       if (!resource) return false;
+      const sameTenant = !resource.tenantId || resource.tenantId === principal.tenantId;
+      if (!sameTenant) return false;
       const data = resource.data as { slot?: string | null; parentType?: string } | undefined;
       const attrs = resource.attributes as
         | { slot?: string | null; parentType?: string }
@@ -40,12 +42,16 @@ export const filePolicies: Policy[] = [
   },
   {
     id: "file-public-download",
-    description: "Allow downloading non-confidential files within the same tenant",
+    description: "Allow downloading unlinked general non-confidential files within the same tenant",
     resourceType: "file",
     action: "files:read",
     effect: "ALLOW",
     condition: ({ principal, resource }) => {
       if (!resource) return false;
+      const data = resource.data as { parentType?: string } | undefined;
+      const parentType =
+        data?.parentType ?? (resource.attributes?.parentType as string | undefined) ?? "general";
+      if (parentType !== "general") return false;
       const isNotConfidential = resource.attributes?.isConfidential !== true;
       const sameTenant = !resource.tenantId || resource.tenantId === principal.tenantId;
       return isNotConfidential && sameTenant;

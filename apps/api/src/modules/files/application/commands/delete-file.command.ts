@@ -50,15 +50,26 @@ export class DeleteFileCommand {
       });
     }
 
+    const insideTransaction = Boolean(this.database?.getTx());
     const markDeleted = () => this.filesRepo.softDeleteById(fileId);
-    const deleteResult = this.database
-      ? await this.database.withResultTransaction(markDeleted)
-      : await markDeleted();
+    const deleteResult =
+      this.database && !insideTransaction
+        ? await this.database.withResultTransaction(markDeleted)
+        : await markDeleted();
     if (deleteResult.isErr() || !deleteResult.value) {
       return err({
         type: "DELETE_FAILED",
         message: "api.error.deleteFailed",
       });
+    }
+
+    // When invoked inside an enclosing business transaction (e.g. slot replacement),
+    // defer S3 deletion until COMMIT so a rollback preserves the original bytes.
+    if (insideTransaction && this.database) {
+      await this.database.runAfterCommit(async () => {
+        await deleteFileObjects(this.storage, file);
+      }, "files:delete-objects");
+      return ok(undefined);
     }
 
     const storageResult = await deleteFileObjects(this.storage, file);

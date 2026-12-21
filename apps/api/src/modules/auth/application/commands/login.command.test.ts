@@ -86,8 +86,15 @@ describe("LoginCommand", () => {
       "user",
       0,
     );
-    expect(jwtUtils.signRefreshToken).toHaveBeenCalledWith("user-123", 0, "session-1");
-    expect(sessions.create).toHaveBeenCalledWith(expect.objectContaining({ userId: "user-123" }));
+    expect(jwtUtils.signRefreshToken).toHaveBeenCalledWith(
+      "user-123",
+      0,
+      "session-1",
+      expect.any(String),
+    );
+    expect(sessions.create).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-123", initialJti: expect.any(String) }),
+    );
     expect(metricsService.incrementCounter).toHaveBeenCalledWith(
       "auth_successful_logins_total",
       "Total number of successful logins",

@@ -26,7 +26,7 @@ export function NotesCountWidget() {
           <FileText className="size-3.5 text-primary" />
         </CardDescription>
         <CardTitle className="text-2xl font-semibold tracking-tight text-foreground">
-          {notesQuery.data?.total ? String(notesQuery.data.total) : "0"}
+          {notesQuery.isLoading || notesQuery.isError ? "—" : String(notesQuery.data?.total ?? 0)}
         </CardTitle>
       </CardHeader>
       <CardContent className="p-4 pt-1 flex items-center justify-between">

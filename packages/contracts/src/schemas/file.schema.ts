@@ -29,7 +29,7 @@ export const AVATAR_MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 export const RequestUploadSchema = z.object({
   fileName: z.string().min(1).max(255),
   contentType: z.enum(ALLOWED_MIME_TYPES),
-  fileSize: z.number().positive().max(MAX_FILE_SIZE_BYTES),
+  fileSize: z.number().int().positive().max(MAX_FILE_SIZE_BYTES),
 });
 
 export const AttachFileSchema = z.object({
@@ -51,9 +51,16 @@ export const ConfirmUploadSchema = z.object({
     .string()
     .min(1)
     .max(1024)
-    .refine((value) => !value.includes("..") && !value.startsWith("/"), {
-      message: "api.error.invalidRequest",
-    }),
+    .refine(
+      (value) =>
+        !value.includes("..") &&
+        !value.toLowerCase().includes("%2e%2e") &&
+        !value.includes("\\") &&
+        !value.startsWith("/"),
+      {
+        message: "api.error.invalidRequest",
+      },
+    ),
 });
 
 export const FileMetadataSchema = z.object({

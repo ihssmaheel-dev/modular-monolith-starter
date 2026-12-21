@@ -94,7 +94,11 @@ export class OperationReceiptRepository {
     return rows.length === 1;
   }
 
-  async releaseByOperationId(operationType: string, operationId: string): Promise<boolean> {
+  async releaseByOperationId(
+    operationType: string,
+    scopeId: string,
+    operationId: string,
+  ): Promise<boolean> {
     const db = this.database.getTx();
     if (!db) return false;
     const rows = await db
@@ -102,6 +106,7 @@ export class OperationReceiptRepository {
       .where(
         and(
           eq(operationReceipts.operationType, operationType),
+          eq(operationReceipts.scopeId, scopeId),
           eq(operationReceipts.operationId, operationId),
           eq(operationReceipts.status, "PROCESSING"),
         ),

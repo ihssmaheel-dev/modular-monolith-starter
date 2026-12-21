@@ -41,8 +41,8 @@ export class TransactionScopes {
   ): Promise<Result<T, E | TransactionError>> {
     const name = this.nextSavepointName();
     const callbackCheckpoint = this.afterCommitCheckpoint();
+    await this.runTxCommand(`SAVEPOINT "${name}"`);
     try {
-      await this.runTxCommand(`SAVEPOINT "${name}"`);
       const inner = await fn();
       if (inner.isErr()) {
         await this.runTxCommand(`ROLLBACK TO SAVEPOINT "${name}"`);

@@ -310,11 +310,24 @@ describeRouteParity({
 });
 `;
   const errorMapContent = `import { HttpStatus } from "@nestjs/common";
+import type { ErrorMap } from "../../../../common/utils/presentation.utils";
 
-export const ${feature}ErrorMap = {
+export const ${feature}ErrorMap: ErrorMap = {
   ${Feature.toUpperCase()}_NOT_FOUND: {
     status: HttpStatus.NOT_FOUND,
     i18nKey: "api.error.notFound",
+  },
+  TENANT_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    i18nKey: "api.tenant.required",
+  },
+  CONFLICT: {
+    status: HttpStatus.CONFLICT,
+    i18nKey: "api.error.conflict",
+  },
+  TRANSACTION_FAILED: {
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    i18nKey: "api.error.transactionFailed",
   },
   EVENT_DISPATCH_FAILED: {
     status: HttpStatus.SERVICE_UNAVAILABLE,

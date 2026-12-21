@@ -4,11 +4,12 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "..");
-const MINIMUM_NODE_MAJOR = 20;
+const MINIMUM_NODE_MAJOR = 24;
 const BUILD_NODE_OPTIONS = "--max-old-space-size=2048";
 const ENV_FILES = [
   ["apps/api/.env.example", "apps/api/.env"],
   ["apps/web/.env.example", "apps/web/.env"],
+  ["apps/mobile/.env.example", "apps/mobile/.env"],
 ];
 
 function main() {

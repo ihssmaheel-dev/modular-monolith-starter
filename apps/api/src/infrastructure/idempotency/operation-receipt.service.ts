@@ -90,10 +90,11 @@ export class OperationReceiptService {
 
   async releaseByOperationId(
     operationType: string,
+    scopeId: string,
     operationId: string,
   ): Promise<Result<void, OperationReceiptError>> {
     if (!this.database.getTx()) return err({ type: "TRANSACTION_REQUIRED" });
-    await this.receipts.releaseByOperationId(operationType, operationId);
+    await this.receipts.releaseByOperationId(operationType, scopeId, operationId);
     return ok(undefined);
   }
 

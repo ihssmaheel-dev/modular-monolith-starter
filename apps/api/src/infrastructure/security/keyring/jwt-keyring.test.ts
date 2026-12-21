@@ -60,4 +60,17 @@ describe("jwt-keyring", () => {
 
     expect(result).toBeNull();
   });
+
+  it("ignores prototype property names in kid header", () => {
+    const craftedHeader = Buffer.from(
+      JSON.stringify({ alg: "HS256", typ: "JWT", kid: "toString" }),
+    ).toString("base64url");
+    const body = Buffer.from(JSON.stringify({ sub: "user-1" })).toString("base64url");
+    const token = `${craftedHeader}.${body}.invalid`;
+
+    expect(() =>
+      verifyJwtWithKeyring(token, keyring, { issuer: ISSUER, audience: AUDIENCE }),
+    ).not.toThrow();
+    expect(verifyJwtWithKeyring(token, keyring, { issuer: ISSUER, audience: AUDIENCE })).toBeNull();
+  });
 });

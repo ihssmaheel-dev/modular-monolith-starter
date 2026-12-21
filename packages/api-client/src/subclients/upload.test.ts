@@ -108,6 +108,18 @@ describe("uploadFile", () => {
     ).resolves.toEqual(uploaded);
     expect(client.getById).toHaveBeenCalledTimes(2);
   });
+
+  it("stops immediately when confirmUpload returns status failed", async () => {
+    const client = stubClient({
+      confirmUpload: vi.fn().mockResolvedValue({
+        status: 200,
+        body: { id: "file-1", key: "k", status: "failed" },
+      }),
+    });
+
+    await expect(uploadFile(client, SOURCE, vi.fn())).rejects.toThrow("api.error.uploadFailed");
+    expect(client.getById).not.toHaveBeenCalled();
+  });
 });
 
 describe("upload processing deadline", () => {

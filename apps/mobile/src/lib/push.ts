@@ -108,7 +108,10 @@ export function resolveNotificationRoute(notification: {
   data?: Record<string, unknown> | null;
 }): string {
   const data = notification.data ?? {};
-  if (notification.type === "tenancy.invitation.received") return "/accept-invitation";
+  if (notification.type === "tenancy.invitation.received") {
+    const token = typeof data.token === "string" && data.token.length > 0 ? data.token : null;
+    return token ? `/accept-invitation?token=${encodeURIComponent(token)}` : "/accept-invitation";
+  }
   if (notification.type === "privacy.export.ready") return "/(tabs)/settings";
   if (typeof data.noteId === "string" && data.noteId.length > 0) {
     return `/notes/${encodeURIComponent(data.noteId)}`;

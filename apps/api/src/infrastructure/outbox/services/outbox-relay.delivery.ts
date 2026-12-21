@@ -5,7 +5,11 @@ import { MetricsService } from "../../metrics/metrics.service";
 import { PinoLoggerService } from "../../logger/logger.service";
 import { DatabaseService } from "../../database";
 import { QueueService } from "../../queue/queue.service";
-import { OutboxEvent, OutboxRepository } from "../repositories/outbox.repository";
+import {
+  OutboxEvent,
+  OutboxRepository,
+  type OutboxUpdatePatch,
+} from "../repositories/outbox.repository";
 import {
   OUTBOX_DURABLE_QUEUE_UNAVAILABLE,
   OUTBOX_MAX_ATTEMPTS,
@@ -48,7 +52,7 @@ export class OutboxRelayDelivery {
           jobId: event.id,
           attempts: OUTBOX_MAX_ATTEMPTS,
           backoff: { type: "exponential", delay: RETRY_BASE_DELAY_MS },
-          removeOnComplete: 1000,
+          removeOnComplete: true,
           removeOnFail: 1000,
         });
         // Enqueued is NOT processed: hold PROCESSING with a fresh lock so
@@ -56,7 +60,7 @@ export class OutboxRelayDelivery {
         // Only the worker marks PUBLISHED after listeners complete. A lost
         // job surfaces via stale-lock recovery (see OutboxRelayWorker).
         await this.database.runTransaction(() =>
-          this.repository.updateById(event.id, {
+          this.updateIfNotPublished(event.id, {
             lockedAt: new Date(),
             nextAttemptAt: null,
             error: null,
@@ -77,7 +81,7 @@ export class OutboxRelayDelivery {
         await this.consumers.executeRequired(envelope);
         await this.eventEmitter.emitAsync(event.topic, envelope.payload, meta);
         await this.database.runTransaction(() =>
-          this.repository.updateById(event.id, {
+          this.updateIfNotPublished(event.id, {
             status: "PUBLISHED",
             lockedAt: null,
             nextAttemptAt: null,
@@ -96,7 +100,7 @@ export class OutboxRelayDelivery {
     const exhausted = attempts >= OUTBOX_MAX_ATTEMPTS;
     const delay = withJitter(RETRY_BASE_DELAY_MS * RETRY_MULTIPLIER ** Math.max(0, attempts - 1));
     await this.database.runTransaction(() =>
-      this.repository.updateById(event.id, {
+      this.updateIfNotPublished(event.id, {
         status: exhausted ? "DEAD_LETTER" : "PENDING",
         attempts,
         error: error instanceof Error ? error.message : String(error),
@@ -121,6 +125,14 @@ export class OutboxRelayDelivery {
       { eventId: event.id, topic: event.topic, attempts, nextDelayMs: delay },
       "Outbox retry scheduled",
     );
+  }
+
+  private async updateIfNotPublished(id: string, patch: OutboxUpdatePatch): Promise<void> {
+    if (typeof this.repository.updateIfNotPublished === "function") {
+      await this.repository.updateIfNotPublished(id, patch);
+      return;
+    }
+    await this.repository.updateById(id, patch as Partial<OutboxEvent>);
   }
 
   private recordLatency(event: OutboxEvent): void {

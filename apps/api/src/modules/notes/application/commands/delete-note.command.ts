@@ -39,7 +39,7 @@ export class DeleteNoteCommand {
   ): Promise<
     Result<void, NoteNotFound | import("../../domain/errors/note.errors").NoteEventDispatchFailed>
   > {
-    const existing = await this.getNoteById.execute(id, actor);
+    const existing = await this.getNoteById.execute(id, actor, "notes:delete");
     if (existing.isErr()) return err(existing.error);
 
     const deleted = await this.repository.softDeleteById(id);

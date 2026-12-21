@@ -334,7 +334,7 @@ Unified **RBAC + ReBAC + ABAC** engine:
 ### 6. Production operating model
 
 - One deployable modular API and one SSR web image; modules remain independently testable without prematurely splitting into services.
-- Every HTTP request runs inside a bounded transaction unless it is a long-lived stream; background jobs use explicit system scope.
+- Write endpoints run inside explicit bounded transactions (`withResultTransaction` / `@Transactional`); read queries run directly without unnecessary transaction overhead unless strict isolation or write-after-read requires one; background jobs use explicit system scope.
 - PostgreSQL RLS is defense in depth for tenant-owned tables, while application authorization remains the source of business decisions.
 - Access tokens stay in memory in the web client; refresh tokens use host-only `HttpOnly`,
   `Secure` production, `SameSite=Lax` cookies and rotate on use. Mutations also require the readable

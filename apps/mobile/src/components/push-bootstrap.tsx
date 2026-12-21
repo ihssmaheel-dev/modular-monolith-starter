@@ -18,19 +18,25 @@ export function PushBootstrap() {
   const status = useAuthStore((s) => s.status);
   const registerDevice = useRegisterDeviceMutation();
   const registered = useRef(false);
+  const mutateAsyncRef = useRef(registerDevice.mutateAsync);
 
   useEffect(() => {
-    if (status !== "authenticated" || registered.current) return;
+    mutateAsyncRef.current = registerDevice.mutateAsync;
+  }, [registerDevice.mutateAsync]);
+
+  useEffect(() => {
+    if (status !== "authenticated") {
+      registered.current = false;
+      return;
+    }
+    if (registered.current) return;
     registered.current = true;
     void (async () => {
       try {
         const registration = await resolvePushRegistration();
-        if (!registration) {
-          registered.current = false;
-          return;
-        }
+        if (!registration) return;
         if ((await getCachedPushDevice())?.token !== registration.token) {
-          const device = await registerDevice.mutateAsync({
+          const device = await mutateAsyncRef.current({
             platform: registration.platform,
             token: registration.token,
           });
@@ -38,10 +44,11 @@ export function PushBootstrap() {
           await setCachedPushToken(registration.token);
         }
       } catch {
-        registered.current = false;
+        // Keep registered=true for the current auth session so transient failure
+        // does not trigger an unbounded render-loop retry.
       }
     })();
-  }, [status, registerDevice]);
+  }, [status]);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -52,7 +59,7 @@ export function PushBootstrap() {
       const data = (content.data ?? {}) as Record<string, unknown>;
       const type = typeof data.type === "string" ? data.type : "";
       router.replace(resolveNotificationRoute({ type, data }) as never);
-    });
+    })();
 
     const received = Notifications.addNotificationReceivedListener(() => {
       getQueryClient().invalidateQueries({ queryKey: queryKeys.notifications.all() });

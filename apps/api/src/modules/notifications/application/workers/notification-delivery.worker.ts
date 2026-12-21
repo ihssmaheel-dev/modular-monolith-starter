@@ -94,11 +94,26 @@ export class NotificationDeliveryWorker {
         this.intents.findNotification(intent),
       );
       if (!notification) return this.recordFailure(intent, "notification missing");
-      const delivered =
+      const outcome =
         intent.channel === "email"
           ? await this.deliverEmail(intent, notification)
           : await this.deliverPush(intent, notification);
-      if (!delivered) return this.recordFailure(intent, "provider delivery failed");
+      if (outcome === "failed") return this.recordFailure(intent, "provider delivery failed");
+      if (outcome === "skipped") {
+        const skipped = await this.database.runTransaction(() =>
+          this.intents.markSkipped
+            ? this.intents.markSkipped(intent, "push skipped: provider disabled or no devices")
+            : this.intents.markDelivered(intent),
+        );
+        if (!skipped) return;
+        this.metrics.incrementCounter(
+          "notification_delivery_total",
+          "Notification channel deliveries",
+          1,
+          { channel: intent.channel, outcome: "skipped" },
+        );
+        return;
+      }
       const completed = await this.database.runTransaction(() =>
         this.intents.markDelivered(intent),
       );
@@ -133,9 +148,9 @@ export class NotificationDeliveryWorker {
   private async deliverEmail(
     intent: NotificationDeliveryIntent,
     notification: { titleKey: string; titleParams: unknown },
-  ): Promise<boolean> {
+  ): Promise<"delivered" | "failed"> {
     const user = await this.database.runTransaction(() => this.users.execute(intent.userId));
-    if (user.isErr() || !user.value) return false;
+    if (user.isErr() || !user.value) return "failed";
     const params = asParams(notification.titleParams);
     const subject = this.translate(notification.titleKey, params);
     const html = await renderNotificationEmail({
@@ -150,18 +165,19 @@ export class NotificationDeliveryWorker {
       html,
       operationId: intent.id,
     });
-    return result.isOk();
+    return result.isOk() ? "delivered" : "failed";
   }
 
   private async deliverPush(
     intent: NotificationDeliveryIntent,
     notification: { titleKey: string; titleParams: unknown },
-  ): Promise<boolean> {
-    const tokens = await this.database.runTransaction(() => this.devices.findByUser(intent.userId));
-    if (tokens.isErr()) return false;
+  ): Promise<"delivered" | "skipped" | "failed"> {
     const driver = this.push.get();
+    if (driver.provider === "none") return "skipped";
+    const tokens = await this.database.runTransaction(() => this.devices.findByUser(intent.userId));
+    if (tokens.isErr()) return "failed";
     const matching = tokens.value.filter((token) => token.provider === driver.provider);
-    if (matching.length === 0) return false;
+    if (matching.length === 0) return "skipped";
     const title = this.translate(notification.titleKey, asParams(notification.titleParams));
     const results = await driver.send(
       matching.map((token) => ({
@@ -172,7 +188,7 @@ export class NotificationDeliveryWorker {
       })),
     );
     await this.removeInvalidTokens(intent.userId, matching, results);
-    return results.some((result) => result.status === "sent");
+    return results.some((result) => result.status === "sent") ? "delivered" : "failed";
   }
 
   private async removeInvalidTokens(

@@ -127,8 +127,13 @@ export function DataTable<TData extends RowData>({
   });
 
   const selectedRows = table.getFilteredSelectedRowModel().rows.map((row) => row.original);
+  const didMountSelection = React.useRef(false);
 
   React.useEffect(() => {
+    if (!didMountSelection.current) {
+      didMountSelection.current = true;
+      return;
+    }
     onRowSelectionChange?.(selectedRows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowSelection]);

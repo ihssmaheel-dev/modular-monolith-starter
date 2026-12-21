@@ -1,6 +1,5 @@
 import { Injectable, NestInterceptor, ExecutionContext, CallHandler } from "@nestjs/common";
 import { Observable } from "rxjs";
-import { finalize } from "rxjs/operators";
 import { ClsService } from "nestjs-cls";
 import type { FastifyRequest } from "fastify";
 import { REQUEST_ID_HEADER, resolveRequestId } from "../utils/request-id.utils";
@@ -25,12 +24,6 @@ export class RequestIdInterceptor implements NestInterceptor {
       response.setHeader(REQUEST_ID_HEADER, requestId);
     }
 
-    return next.handle().pipe(
-      finalize(() => {
-        if (this.cls.isActive()) {
-          this.cls.set("requestId", undefined);
-        }
-      }),
-    );
+    return next.handle();
   }
 }

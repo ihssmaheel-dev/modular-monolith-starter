@@ -43,7 +43,11 @@ export function LoginForm({
         </CardHeader>
       )}
       <CardContent className={hideHeader ? "pt-6" : undefined}>
-        <form onSubmit={form.handleSubmit((data) => mutation.mutate(data))} className="space-y-4">
+        <form
+          noValidate
+          onSubmit={form.handleSubmit((data) => mutation.mutate(data))}
+          className="space-y-4"
+        >
           <div className="space-y-2">
             <Label htmlFor="login-email">{t("auth.email")}</Label>
             <Input

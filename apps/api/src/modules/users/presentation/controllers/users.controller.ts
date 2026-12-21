@@ -118,6 +118,7 @@ export class UsersController {
     );
   }
 
+  // allow-authenticated-only-route: every authenticated user may edit their own profile
   @Patch("me")
   @Idempotent()
   @ResponseSchema(UserResponseSchema)
@@ -163,14 +164,15 @@ export class UsersController {
     @Param("id", new ZodValidationPipe(z.string().min(1))) id: string,
     @Req() req: FastifyRequest,
   ): Promise<void> {
-    const result = await this.deleteUserCommand.execute(id);
+    const actor = requireAuthenticatedUser(req);
+    const result = await this.deleteUserCommand.execute(id, actor.sub);
     handleResult(result, DELETE_USER_ERROR_MAP, this.i18n, this.requestLang(req));
   }
 
+  // allow-authenticated-only-route: every authenticated user may attach their own avatar
   @Post("me/avatar")
   @HttpCode(HttpStatus.CREATED)
   @Idempotent()
-  @RequirePermission("users:write")
   @ResponseSchema(UserResponseSchema)
   async attachAvatar(
     @Body(new ZodValidationPipe(AttachAvatarSchema)) body: AttachAvatarInput,
@@ -182,9 +184,9 @@ export class UsersController {
     return toUserResponse(user);
   }
 
+  // allow-authenticated-only-route: every authenticated user may remove their own avatar
   @Delete("me/avatar")
   @Idempotent()
-  @RequirePermission("users:write")
   @ResponseSchema(UserResponseSchema)
   async removeAvatar(@Req() req: FastifyRequest): Promise<UserResponse> {
     const actor = requireAuthenticatedUser(req);

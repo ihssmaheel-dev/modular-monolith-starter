@@ -1,7 +1,8 @@
+import { useRef } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme-provider";
 import { mobileTokens } from "@/theme/tokens.generated";
-import { Link, useLocalSearchParams } from "expo-router";
+import { Link, Redirect, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { noteByIdQuery, noteAttachmentsQuery } from "@/features/notes/notes.queries";
@@ -12,25 +13,40 @@ import {
 } from "@/features/files/files.mutations";
 import { FileDrop } from "@/components/ui/file-drop";
 import { Card } from "@/components/ui/card";
+import { getMobileEnv } from "@/lib/env";
+
+const SCAN_POLL_MAX_MS = 5 * 60 * 1000;
 
 export default function NoteDetail() {
   const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
   const colors = mobileTokens[resolvedTheme];
+  const examplesEnabled = getMobileEnv().EXPO_PUBLIC_EXAMPLE_FEATURES_ENABLED;
   const { id } = useLocalSearchParams<{ id: string }>();
   const noteId = typeof id === "string" ? id : "";
-  const noteQuery = useQuery({ ...noteByIdQuery(noteId), enabled: noteId.length > 0 });
+  const pollStartRef = useRef<number | null>(null);
+  const noteQuery = useQuery({
+    ...noteByIdQuery(noteId),
+    enabled: examplesEnabled && noteId.length > 0,
+  });
   const attachmentsQuery = useQuery({
     ...noteAttachmentsQuery(noteId),
-    enabled: noteId.length > 0,
+    enabled: examplesEnabled && noteId.length > 0,
     refetchInterval: (query) => {
       const items = query.state.data?.items ?? [];
       const pending = items.some((item) => item.status !== "uploaded" && item.status !== "failed");
-      return pending ? 3000 : false;
+      if (!pending) {
+        pollStartRef.current = null;
+        return false;
+      }
+      pollStartRef.current ??= Date.now();
+      return Date.now() - pollStartRef.current < SCAN_POLL_MAX_MS ? 3000 : false;
     },
   });
   const attachMutation = useAttachNoteFileMutation(noteId);
   const deleteMutation = useDeleteFileMutation();
+
+  if (!examplesEnabled) return <Redirect href="/(tabs)" />;
 
   const confirmDelete = (fileId: string, fileName: string) => {
     Alert.alert(t("common.delete"), t("files.deleteConfirm", { name: fileName }), [
@@ -97,7 +113,14 @@ export default function NoteDetail() {
                     <Text className="text-xs text-muted-foreground">{file.slot}</Text>
                   ) : null}
                 </View>
-                <Pressable onPress={() => void openFileDownload(file.id)} className="px-2 py-1">
+                <Pressable
+                  onPress={() =>
+                    void openFileDownload(file.id).catch(() =>
+                      Alert.alert(t("common.error"), t("api.error.internal")),
+                    )
+                  }
+                  className="px-2 py-1"
+                >
                   <Text className="text-sm font-medium text-foreground">{t("files.download")}</Text>
                 </Pressable>
                 <Pressable

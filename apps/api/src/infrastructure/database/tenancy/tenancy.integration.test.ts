@@ -32,8 +32,9 @@ describe("PostgreSQL tenant isolation", () => {
         END $$;
         GRANT USAGE ON SCHEMA public TO ${RLS_TEST_ROLE};
         GRANT SELECT, INSERT ON TABLE public.notes TO ${RLS_TEST_ROLE};
-        GRANT SELECT, INSERT ON TABLE public.organizations TO ${RLS_TEST_ROLE};
-        GRANT SELECT, INSERT ON TABLE public.memberships TO ${RLS_TEST_ROLE};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.organizations TO ${RLS_TEST_ROLE};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.memberships TO ${RLS_TEST_ROLE};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.invitations TO ${RLS_TEST_ROLE};
         GRANT SELECT, INSERT ON TABLE public.outbox_events TO ${RLS_TEST_ROLE};
       `);
     }
@@ -100,6 +101,43 @@ describe("PostgreSQL tenant isolation", () => {
       client.release();
     }
   });
+
+  it("blocks plain members from updating or deleting organizations under forced RLS", async () => {
+    if (!databaseAvailable || !pool) return;
+    const client = await pool.connect();
+    const tenantId = crypto.randomUUID();
+    try {
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL ROLE ${RLS_TEST_ROLE}`);
+      await setScope(client, "multi", undefined, true);
+      await client.query(
+        "INSERT INTO public.organizations (id, name, slug, created_by) VALUES ($1, $2, $3, $4)",
+        [tenantId, "Protected Org", `protected-${tenantId}`, "owner-user"],
+      );
+      await insertMembership(client, tenantId, "member-user", "member");
+
+      await setScope(client, "multi", tenantId, false);
+      await client.query("SELECT set_config('app.current_user', 'member-user', true)");
+      const updateRes = await client.query(
+        "UPDATE public.organizations SET name = 'Hijacked' WHERE id = $1 RETURNING id",
+        [tenantId],
+      );
+      const deleteRes = await client.query(
+        "DELETE FROM public.organizations WHERE id = $1 RETURNING id",
+        [tenantId],
+      );
+      const selfDeleteMembership = await client.query(
+        "DELETE FROM public.memberships WHERE tenant_id = $1 AND user_id = 'member-user' RETURNING id",
+        [tenantId],
+      );
+      expect(updateRes.rowCount).toBe(0);
+      expect(deleteRes.rowCount).toBe(0);
+      expect(selfDeleteMembership.rowCount).toBe(0);
+    } finally {
+      await client.query("ROLLBACK").catch(() => undefined);
+      client.release();
+    }
+  });
 });
 
 async function setScope(
@@ -118,9 +156,10 @@ function insertMembership(
   client: import("pg").PoolClient,
   tenantId: string,
   userId: string,
+  role: "owner" | "admin" | "member" = "owner",
 ): Promise<import("pg").QueryResult> {
   return client.query(
     "INSERT INTO public.memberships (id, tenant_id, user_id, user_email, user_name, role) VALUES ($1, $2, $3, $4, $5, $6)",
-    [crypto.randomUUID(), tenantId, userId, "bootstrap@example.test", "Bootstrap User", "owner"],
+    [crypto.randomUUID(), tenantId, userId, `${userId}@example.test`, "User", role],
   );
 }

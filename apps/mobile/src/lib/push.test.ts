@@ -121,10 +121,16 @@ describe("unregisterPushDevice", () => {
 });
 
 describe("resolveNotificationRoute", () => {
-  it("routes invitations to the accept screen", () => {
+  it("routes invitations to the accept screen with token when provided", () => {
     expect(resolveNotificationRoute({ type: "tenancy.invitation.received" })).toBe(
       "/accept-invitation",
     );
+    expect(
+      resolveNotificationRoute({
+        type: "tenancy.invitation.received",
+        data: { token: "invite-abc 123" },
+      }),
+    ).toBe("/accept-invitation?token=invite-abc%20123");
   });
 
   it("routes export-ready to settings", () => {

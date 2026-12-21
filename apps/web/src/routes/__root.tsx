@@ -94,7 +94,7 @@ function RootComponent() {
           <QueryBroadcaster />
           <I18nProvider>
             <LocaleSync />
-            <ThemeProvider defaultTheme="system" storageKey="theme">
+            <ThemeProvider defaultTheme="system" storageKey="theme" nonce={nonce}>
               <ThemeSync />
               <TenantSync />
               <div id="root">

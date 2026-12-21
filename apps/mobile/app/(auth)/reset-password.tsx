@@ -111,7 +111,9 @@ export default function ResetPassword() {
             <Pressable
               className="rounded-lg bg-primary py-3 disabled:opacity-50"
               disabled={mutation.isPending}
-              onPress={form.handleSubmit(submit)}
+              onPress={() => {
+                void form.handleSubmit(submit)();
+              }}
             >
               <Text className="text-center font-semibold text-primary-foreground">
                 {mutation.isPending ? t("auth.resettingPassword") : t("auth.resetPassword")}

@@ -36,20 +36,25 @@ export function extractErrorDetails(error: unknown): ErrorDetails {
   };
 }
 
-function extractEnvelope(error: unknown): ApiErrorEnvelope | undefined {
+function extractEnvelope(
+  error: unknown,
+  seen = new WeakSet<object>(),
+): ApiErrorEnvelope | undefined {
   if (typeof error !== "object" || error === null) return undefined;
+  if (seen.has(error)) return undefined;
+  seen.add(error);
 
   if ("code" in error && "requestId" in error && "status" in error) {
     return error as ApiErrorEnvelope;
   }
   if ("error" in error && typeof (error as { error?: unknown }).error === "object") {
-    return extractEnvelope((error as { error?: unknown }).error);
+    return extractEnvelope((error as { error?: unknown }).error, seen);
   }
   if ("cause" in error && typeof (error as { cause?: unknown }).cause === "object") {
-    return extractEnvelope((error as { cause?: unknown }).cause);
+    return extractEnvelope((error as { cause?: unknown }).cause, seen);
   }
   if ("data" in error && typeof (error as { data?: unknown }).data === "object") {
-    return extractEnvelope((error as { data?: unknown }).data);
+    return extractEnvelope((error as { data?: unknown }).data, seen);
   }
   return undefined;
 }

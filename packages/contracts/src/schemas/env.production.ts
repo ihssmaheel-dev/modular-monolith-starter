@@ -14,6 +14,10 @@ export function validateProductionEndpoints(
     addIssue(context, "DATABASE_URL", "Production database is required");
   if (!hasDatabaseTls(env.DATABASE_URL))
     addIssue(context, "DATABASE_URL", "DATABASE_URL must enable TLS in production");
+  if (env.DB_DIRECT_URL && isLocalUrl(env.DB_DIRECT_URL))
+    addIssue(context, "DB_DIRECT_URL", "Production direct database URL must not target localhost");
+  if (env.DB_DIRECT_URL && !hasDatabaseTls(env.DB_DIRECT_URL))
+    addIssue(context, "DB_DIRECT_URL", "DB_DIRECT_URL must enable TLS in production");
   if (isLocalUrl(env.CLIENT_URL))
     addIssue(context, "CLIENT_URL", "Production client URL is required");
   if (isLocalUrl(env.API_URL)) addIssue(context, "API_URL", "Production API URL is required");
@@ -89,7 +93,9 @@ function rejectPlaceholders(env: EnvironmentForValidation, context: RefinementCt
     ["JWT_REFRESH_SECRET", env.JWT_REFRESH_SECRET],
     ["METRICS_TOKEN", env.METRICS_TOKEN],
     ["ERROR_REPORTING_TOKEN", env.ERROR_REPORTING_TOKEN],
+    ["ERROR_REPORTING_URL", env.ERROR_REPORTING_URL],
     ["DATABASE_URL", env.DATABASE_URL],
+    ["DB_DIRECT_URL", env.DB_DIRECT_URL],
     ["REDIS_URL", env.REDIS_URL],
     ["S3_ACCESS_KEY_ID", env.S3_ACCESS_KEY_ID],
     ["S3_SECRET_ACCESS_KEY", env.S3_SECRET_ACCESS_KEY],
@@ -97,7 +103,14 @@ function rejectPlaceholders(env: EnvironmentForValidation, context: RefinementCt
     ["API_URL", env.API_URL],
     ["S3_ENDPOINT", env.S3_ENDPOINT],
     ["EMAIL_FROM", env.EMAIL_FROM],
+    ["RESEND_API_KEY", env.RESEND_API_KEY],
     ["SMTP_HOST", env.SMTP_HOST],
+    ["SMTP_PASS", env.SMTP_PASS],
+    ["WORKBENCH_PASSWORD", env.WORKBENCH_PASSWORD],
+    ["EXPO_ACCESS_TOKEN", env.EXPO_ACCESS_TOKEN],
+    ["FILE_AV_URL", env.FILE_AV_URL],
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", env.OTEL_EXPORTER_OTLP_ENDPOINT],
+    ["LOKI_HOST", env.LOKI_HOST],
   ];
   for (const [key, value] of values) {
     if (value && PLACEHOLDER_PATTERN.test(value)) {

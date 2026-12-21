@@ -71,6 +71,11 @@ export class RealtimeStreamConsumer implements OnModuleInit, OnModuleDestroy {
     }
 
     this.subscriber = client.duplicate();
+    if (typeof this.subscriber.on === "function") {
+      this.subscriber.on("error", (error) => {
+        this.logger.error({ error }, "Realtime stream subscriber connection error");
+      });
+    }
     await this.ensureConsumerGroup();
     this.readStreamLoop();
   }

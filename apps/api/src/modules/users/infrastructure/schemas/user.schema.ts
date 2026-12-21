@@ -32,12 +32,21 @@ export const users = pgTable(
       .where(sql`${t.deletedAt} IS NULL`),
     uniqueIndex("users_pending_email_unique")
       .on(sql`lower(${t.pendingEmail})`)
-      .where(sql`${t.pendingEmail} IS NOT NULL`),
+      .where(sql`${t.pendingEmail} IS NOT NULL AND ${t.deletedAt} IS NULL`),
     check("users_email_normalized", sql`${t.email} = lower(btrim(${t.email}))`),
     check(
       "users_pending_email_normalized",
       sql`${t.pendingEmail} IS NULL OR ${t.pendingEmail} = lower(btrim(${t.pendingEmail}))`,
     ),
+    index("users_password_reset_token_hash_idx")
+      .on(t.passwordResetTokenHash)
+      .where(sql`${t.passwordResetTokenHash} IS NOT NULL`),
+    index("users_email_verification_token_hash_idx")
+      .on(t.emailVerificationTokenHash)
+      .where(sql`${t.emailVerificationTokenHash} IS NOT NULL`),
+    index("users_email_change_token_hash_idx")
+      .on(t.emailChangeTokenHash)
+      .where(sql`${t.emailChangeTokenHash} IS NOT NULL`),
     index("users_avatar_file_id_idx").on(t.avatarFileId),
     index("users_deleted_at_idx").on(t.deletedAt),
   ],

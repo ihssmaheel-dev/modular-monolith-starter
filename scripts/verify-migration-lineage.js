@@ -27,8 +27,9 @@ async function expectedFiles() {
 async function checksums(files) {
   const entries = await Promise.all(
     files.map(async (file) => {
-      const content = await readFile(path.join(migrationDirectory, file));
-      return [file, createHash("sha256").update(content).digest("hex")];
+      const content = await readFile(path.join(migrationDirectory, file), "utf8");
+      const normalized = content.replace(/\r\n/g, "\n");
+      return [file, createHash("sha256").update(normalized, "utf8").digest("hex")];
     }),
   );
   return Object.fromEntries(entries);

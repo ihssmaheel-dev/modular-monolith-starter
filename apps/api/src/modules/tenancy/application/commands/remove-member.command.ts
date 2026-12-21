@@ -16,32 +16,39 @@ export class RemoveMemberCommand {
     @Optional() private readonly events?: EventEmitter2,
   ) {}
 
-  async execute(userId: string): Promise<Result<void, TenancyError>> {
-    if (!this.database) return this.persist(userId);
-    const result = await this.database.withResultTransaction(() => this.persist(userId));
+  async execute(userId: string, actorId?: string): Promise<Result<void, TenancyError>> {
+    if (!this.database) return this.persist(userId, actorId);
+    const result = await this.database.withResultTransaction(() => this.persist(userId, actorId));
     return result.mapErr((error) =>
       error.type === "TRANSACTION_FAILED" ? { type: "TENANCY_OPERATION_FAILED" } : error,
     );
   }
 
-  private async persist(userId: string): Promise<Result<void, TenancyError>> {
+  private async persist(userId: string, actorId?: string): Promise<Result<void, TenancyError>> {
     const tenant = this.context.get();
     if (!tenant.tenantId) return err({ type: "TENANT_REQUIRED" });
     // Every membership-role mutation takes the same organization lock. The
     // decision to lock cannot depend on a stale pre-lock role read.
     if (this.database) {
       return this.database.withAdvisoryLock(`tenancy:owners:${tenant.tenantId}`, () =>
-        this.removePersisted(tenant.tenantId!, userId, tenant.role),
+        this.removePersisted(tenant.tenantId!, userId, tenant.role, actorId),
       );
     }
-    return this.removePersisted(tenant.tenantId!, userId, tenant.role);
+    return this.removePersisted(tenant.tenantId!, userId, tenant.role, actorId);
   }
 
   private async removePersisted(
     tenantId: string,
     userId: string,
-    actorRole: string | undefined,
+    contextRole: string | undefined,
+    actorId?: string,
   ): Promise<Result<void, TenancyError>> {
+    let actorRole = contextRole;
+    if (actorId) {
+      const actorMembership = await this.memberships.findMembership(tenantId, actorId);
+      if (actorMembership.isErr()) return err({ type: "TENANCY_OPERATION_FAILED" });
+      actorRole = actorMembership.value?.data.role;
+    }
     const target = await this.memberships.findMembership(tenantId, userId);
     if (target.isErr()) return err({ type: "TENANCY_OPERATION_FAILED" });
     if (!target.value) return err({ type: "MEMBERSHIP_NOT_FOUND" });

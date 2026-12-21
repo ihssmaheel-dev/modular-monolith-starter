@@ -25,9 +25,11 @@ export type EnvironmentForValidation = {
   STORAGE_DRIVER: "s3";
   CDN_BASE_URL?: string;
   OTEL_EXPORTER_OTLP_ENDPOINT?: string;
+  LOKI_HOST?: string;
   S3_ACCESS_KEY_ID?: string;
   S3_SECRET_ACCESS_KEY?: string;
   DATABASE_URL: string;
+  DB_DIRECT_URL?: string;
   CLIENT_URL: string;
   API_URL: string;
   COOKIE_DOMAIN?: string;
@@ -39,6 +41,7 @@ export type EnvironmentForValidation = {
   EMAIL_FROM: string;
   SMTP_HOST: string;
   SMTP_PORT: number;
+  SMTP_PASS?: string;
   AUDIT_RETENTION_DAYS: number;
   PUSH_PROVIDER: "none" | "expo";
   EXPO_ACCESS_TOKEN?: string;
@@ -127,6 +130,8 @@ export function validateEnvironment(env: EnvironmentForValidation, context: Refi
       message: "JWT_REFRESH_SECRET must be unique in production",
     });
   }
+  validateProductionKeyring(env.JWT_SIGNING_KEYS, "JWT_SIGNING_KEYS", context);
+  validateProductionKeyring(env.JWT_REFRESH_SIGNING_KEYS, "JWT_REFRESH_SIGNING_KEYS", context);
   if (
     env.STORAGE_DRIVER === "s3" &&
     (env.S3_ACCESS_KEY_ID === "minioadmin" || env.S3_SECRET_ACCESS_KEY === "minioadmin")
@@ -145,6 +150,28 @@ export function validateEnvironment(env: EnvironmentForValidation, context: Refi
     });
   }
   validateProductionEndpoints(env, context);
+}
+
+function validateProductionKeyring(
+  keyring: Record<string, string> | undefined,
+  path: string,
+  context: RefinementCtx,
+): void {
+  if (!keyring) return;
+  for (const [keyId, secret] of Object.entries(keyring)) {
+    if (
+      secret === DEFAULT_JWT_SECRET ||
+      secret === DEFAULT_REFRESH_SECRET ||
+      secret.includes("change-in-prod") ||
+      /replace[-_ ]with|change[-_ ]me|your[-_ ](?:super[-_ ])?secret|<[^>]+>/i.test(secret)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: [path, keyId],
+        message: `${path} entry '${keyId}' must not use defaults or placeholders in production`,
+      });
+    }
+  }
 }
 
 function validateActiveKey(

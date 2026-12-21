@@ -40,6 +40,7 @@ describe("NotificationDeliveryWorker", () => {
         titleParams: {},
       }),
       markDelivered: vi.fn().mockResolvedValue(true),
+      markSkipped: vi.fn().mockResolvedValue(true),
       markFailed: vi.fn().mockResolvedValue(true),
     } as unknown as DeliveryIntentsRepository;
 
@@ -172,5 +173,25 @@ describe("NotificationDeliveryWorker", () => {
 
     expect(intents.markFailed).toHaveBeenCalledWith(intent, "notification missing", 5);
     expect(metrics.incrementCounter).not.toHaveBeenCalled();
+  });
+
+  it("skips push delivery cleanly when provider is none or user has no devices", async () => {
+    const pushIntent: NotificationDeliveryIntent = { ...intent, channel: "push" };
+    vi.mocked(intents.claimBatch).mockResolvedValueOnce([pushIntent]);
+    vi.mocked(push.get).mockReturnValue({ provider: "none", send: vi.fn() } as never);
+
+    await worker.deliverPending();
+
+    expect(intents.markSkipped).toHaveBeenCalledWith(
+      pushIntent,
+      "push skipped: provider disabled or no devices",
+    );
+    expect(intents.markFailed).not.toHaveBeenCalled();
+    expect(metrics.incrementCounter).toHaveBeenCalledWith(
+      "notification_delivery_total",
+      expect.any(String),
+      1,
+      { channel: "push", outcome: "skipped" },
+    );
   });
 });

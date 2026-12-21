@@ -149,14 +149,15 @@ export function describeRouteParity(options: DescribeRouteParityOptions) {
         const target = prototype[route.rest[1]] as object | undefined;
         if (!target) throw new Error(`Missing REST handler: ${route.rest[1]}`);
         const args = Reflect.getMetadata(ROUTE_ARGS_METADATA, target) as
-          | Record<string, { type: RouteParamtypes; pipes?: unknown[] }>
+          | Record<string, { pipes?: unknown[] }>
           | undefined;
         if (!args) return;
-        for (const arg of Object.values(args)) {
+        for (const [metaKey, arg] of Object.entries(args)) {
+          const paramType = Number(metaKey.split(":")[0]);
           if (
-            arg.type === RouteParamtypes.BODY ||
-            arg.type === RouteParamtypes.QUERY ||
-            arg.type === RouteParamtypes.PARAM
+            paramType === RouteParamtypes.BODY ||
+            paramType === RouteParamtypes.QUERY ||
+            paramType === RouteParamtypes.PARAM
           ) {
             expect(arg.pipes?.some((pipe) => pipe instanceof ZodValidationPipe)).toBe(true);
           }

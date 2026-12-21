@@ -61,8 +61,15 @@ export function createApiClient(baseUrl: string, options: ApiClientOptions = {})
     if (!isCurrentScope()) res = await discardSupersededResponse(res);
 
     const normalizedPath = path.replace(/^\/+/, "");
-    const canRefresh = normalizedPath === "auth/me" || !normalizedPath.startsWith("auth/");
-    if (res.status === 401 && canRefresh && isCurrentScope()) {
+    const canRefresh =
+      normalizedPath === "auth/me" ||
+      (!normalizedPath.startsWith("auth/") && !normalizedPath.startsWith("telemetry/"));
+    if (
+      res.status === 401 &&
+      canRefresh &&
+      isCurrentScope() &&
+      !(init.body instanceof ReadableStream)
+    ) {
       const outcome = await coordinator.refresh();
       throwIfAborted(init.signal);
       if (!isCurrentScope()) {
@@ -88,8 +95,13 @@ export function createApiClient(baseUrl: string, options: ApiClientOptions = {})
 
       const accessToken = outcome.response?.accessToken ?? options.getAccessToken?.();
       if (accessToken) headers.authorization = `Bearer ${accessToken}`;
+      if (MUTATING_METHODS.has(method)) {
+        const csrf = readCookie("XSRF-TOKEN");
+        if (csrf) headers["x-xsrf-token"] = csrf;
+      }
       await res.body?.cancel();
       res = await fetch(url, { ...init, headers, credentials: "include" });
+      throwIfAborted(init.signal);
       if (!isCurrentScope()) res = await discardSupersededResponse(res);
     }
 

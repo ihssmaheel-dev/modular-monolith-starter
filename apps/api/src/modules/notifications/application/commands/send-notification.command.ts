@@ -76,7 +76,10 @@ export class SendNotificationCommand {
   async execute(
     input: SendNotificationInput,
   ): Promise<Result<Notification, NotificationError | TransactionError>> {
-    const operation = () => this.persistWithReceipt(input);
+    const operation = () =>
+      this.database?.withSystemScope
+        ? this.database.withSystemScope(() => this.persistWithReceipt(input))
+        : this.persistWithReceipt(input);
     const result = this.database
       ? await this.database.withResultTransaction(operation)
       : await operation();
@@ -150,7 +153,7 @@ export class SendNotificationCommand {
     const wanted = (input.channels ?? definition.defaultChannels).filter(
       (channel) => preference?.[channel] !== false,
     );
-    if (wanted.length === 0) return err({ type: "NOTIFICATION_SEND_FAILED" });
+    if (wanted.length === 0) return err({ type: "NOTIFICATION_OPTED_OUT" });
 
     // Window is the type's batching horizon capped by the user's cadence:
     // a daily cadence never closes faster than the type allows, an hourly
@@ -335,9 +338,9 @@ export class SendNotificationCommand {
       }
     }
     if (delivered.length > 0) {
-      const recorded = await this.notifications.updateById(data.id, {
-        deliveredChannels: delivered,
-      });
+      const recorded = this.notifications.appendDeliveredChannels
+        ? await this.notifications.appendDeliveredChannels(data.id, delivered)
+        : await this.notifications.updateById(data.id, { deliveredChannels: delivered });
       if (recorded.isErr()) {
         this.logger.error({ notificationId: data.id }, "Delivered channels not recorded");
       }

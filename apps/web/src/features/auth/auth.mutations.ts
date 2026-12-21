@@ -7,13 +7,18 @@ import type {
   ResetPasswordInput,
 } from "@repo/contracts";
 
+function errorKey(res: { error?: { i18nKey?: string } }, fallback: string): string {
+  const key = res.error?.i18nKey;
+  return typeof key === "string" && key.length > 0 ? key : fallback;
+}
+
 export function loginMutationOptions() {
   return mutationOptions({
     mutationKey: ["auth", "login"] as const,
     mutationFn: async (data: LoginInput) => {
       const client = getApiClient();
       const res = await client.auth.login({ body: data });
-      if (res.status !== 200) throw new Error("auth.loginFailed");
+      if (res.status !== 200) throw new Error(errorKey(res, "auth.loginFailed"));
       return res.body;
     },
   });
@@ -25,7 +30,9 @@ export function registerMutationOptions() {
     mutationFn: async (data: RegisterInput) => {
       const client = getApiClient();
       const res = await client.auth.register({ body: data });
-      if (res.status !== 201 && res.status !== 200) throw new Error("auth.registrationFailed");
+      if (res.status !== 201 && res.status !== 200) {
+        throw new Error(errorKey(res, "auth.registrationFailed"));
+      }
       return res.body;
     },
   });
@@ -37,7 +44,7 @@ export function forgotPasswordMutationOptions() {
     mutationFn: async (data: ForgotPasswordInput) => {
       const client = getApiClient();
       const res = await client.auth.forgotPassword({ body: data });
-      if (res.status !== 200) throw new Error("auth.requestFailed");
+      if (res.status !== 200) throw new Error(errorKey(res, "auth.requestFailed"));
       return res.body;
     },
   });
@@ -49,7 +56,7 @@ export function resetPasswordMutationOptions() {
     mutationFn: async (data: ResetPasswordInput) => {
       const client = getApiClient();
       const res = await client.auth.resetPassword({ body: data });
-      if (res.status !== 200) throw new Error("auth.resetFailed");
+      if (res.status !== 200) throw new Error(errorKey(res, "auth.resetFailed"));
       return res.body;
     },
   });
@@ -61,7 +68,7 @@ export function verifyEmailMutationOptions() {
     mutationFn: async (token: string) => {
       const client = getApiClient();
       const res = await client.auth.verifyEmail({ body: { token } });
-      if (res.status !== 200) throw new Error("auth.invalidToken");
+      if (res.status !== 200) throw new Error(errorKey(res, "auth.invalidToken"));
       return res.body;
     },
   });
@@ -73,7 +80,7 @@ export function resendVerificationMutationOptions() {
     mutationFn: async (email: string) => {
       const client = getApiClient();
       const res = await client.auth.resendVerification({ body: { email } });
-      if (res.status !== 200) throw new Error("auth.requestFailed");
+      if (res.status !== 200) throw new Error(errorKey(res, "auth.requestFailed"));
       return res.body;
     },
   });

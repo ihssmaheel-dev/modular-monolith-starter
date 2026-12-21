@@ -77,6 +77,7 @@ export class MembershipsOrpcController {
     );
   }
 
+  // allow-authenticated-only-route: invited user accepts with their own verified identity
   @Implement(membershipsContract.acceptInvitation)
   @TenantAgnostic()
   @Idempotent()

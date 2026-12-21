@@ -16,7 +16,11 @@ export class GetNoteByIdQuery {
     @Optional() private readonly tenantContext?: TenantContextService,
   ) {}
 
-  async execute(id: string, actor: AuthenticatedUser): Promise<Result<Note, NoteNotFound>> {
+  async execute(
+    id: string,
+    actor: AuthenticatedUser,
+    action: "notes:read" | "notes:update" | "notes:delete" = "notes:read",
+  ): Promise<Result<Note, NoteNotFound>> {
     const result = await this.repository.findById(id);
     if (result.isErr()) return err(result.error);
     if (!result.value) return err({ type: "NOTE_NOT_FOUND", noteId: id });
@@ -25,7 +29,7 @@ export class GetNoteByIdQuery {
         this.authorization,
         this.tenantContext,
         actor,
-        "notes:read",
+        action,
         "note",
         result.value,
       )

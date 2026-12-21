@@ -32,7 +32,10 @@ export const PasswordResetEmail = ({
           },
         }}
       >
-        <Body className="bg-white my-auto mx-auto font-sans">
+        <Body
+          className="my-auto mx-auto font-sans"
+          style={{ backgroundColor: emailTokens.light.background }}
+        >
           <Container
             className="border border-solid rounded my-[40px] mx-auto p-[20px] w-[465px]"
             style={{ borderColor: emailTokens.light.border }}
@@ -68,7 +71,7 @@ export const PasswordResetEmail = ({
 
 Object.assign(PasswordResetEmail, {
   PreviewProps: {
-    resetLink: "http://localhost:5155/auth/reset-password?token=preview-token",
+    resetLink: "http://localhost:5155/reset-password?token=preview-token",
     preview: "Reset your Workspace password",
     requestText: "We received a request to reset your password.",
     instructionText: "The link below expires in 30 minutes. Ignore this email if that was not you.",

@@ -100,11 +100,24 @@ export function useDeleteFileMutation() {
   });
 }
 
+function toSafeDownloadUrl(rawUrl: string): string {
+  const parsed = new URL(
+    rawUrl,
+    typeof window !== "undefined" ? window.location.origin : "http://localhost",
+  );
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("api.error.invalidRequest");
+  }
+  return parsed.toString();
+}
+
 export async function downloadFileById(id: string, fileName: string): Promise<void> {
   const res = await getApiClient().files.getDownloadUrl({ params: { id } });
   if (res.status !== 200 || !res.body) throw new Error("api.error.internal");
+  const safeUrl = toSafeDownloadUrl(res.body.downloadUrl);
   const anchor = document.createElement("a");
-  anchor.href = res.body.downloadUrl;
+  anchor.href = safeUrl;
+  anchor.rel = "noopener noreferrer";
   anchor.download = fileName;
   document.body.appendChild(anchor);
   anchor.click();

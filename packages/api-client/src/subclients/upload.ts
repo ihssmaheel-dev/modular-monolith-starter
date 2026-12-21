@@ -20,6 +20,7 @@ export type PutBytes = (
   url: string,
   body: UploadBody | undefined,
   contentType: string,
+  signal?: AbortSignal,
 ) => Promise<void>;
 
 type FilesClient = ReturnType<typeof createFilesClient>;
@@ -54,7 +55,10 @@ function clientErrorKey(error: unknown, fallback: string): string {
 
 export function validateUploadSource(source: UploadSource): void {
   const allowed = (ALLOWED_MIME_TYPES as readonly string[]).includes(source.contentType);
-  if (!allowed || source.fileName.length === 0) throw new Error("api.error.invalidRequest");
+  if (!allowed || source.fileName.trim().length === 0) throw new Error("api.error.invalidRequest");
+  if (!Number.isFinite(source.fileSize) || !Number.isInteger(source.fileSize)) {
+    throw new Error("api.error.invalidRequest");
+  }
   if (source.fileSize <= 0 || source.fileSize > MAX_FILE_SIZE_BYTES) {
     throw new Error("api.error.fileTooLarge");
   }
@@ -85,8 +89,13 @@ export async function uploadFile(
   }
 
   try {
-    await putBytes(requested.body.uploadUrl, source.body, source.contentType);
-  } catch {
+    if (waitOptions?.signal) {
+      await putBytes(requested.body.uploadUrl, source.body, source.contentType, waitOptions.signal);
+    } else {
+      await putBytes(requested.body.uploadUrl, source.body, source.contentType);
+    }
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
     throw new Error("api.error.uploadFailed");
   }
 
@@ -94,6 +103,7 @@ export async function uploadFile(
   if (confirmed.status !== 200 || !confirmed.body) {
     throw new Error(clientErrorKey(confirmed.error, "api.error.uploadFailed"));
   }
+  if (confirmed.body.status === "failed") throw new Error("api.error.uploadFailed");
   if (!confirmed.body.status || confirmed.body.status === "uploaded") return confirmed.body;
   return waitForUploadReady(client, confirmed.body.id, waitOptions);
 }

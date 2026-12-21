@@ -48,6 +48,23 @@ export class PrivacyRepository extends BaseRepository<DsrRequest, DsrRow> {
     return this.findOne({ subjectUserId, type: "ACCOUNT_ERASURE", status: "REQUESTED" });
   }
 
+  findPendingOrganizationErasure(tenantId: string): Promise<Result<DsrRequest | null, never>> {
+    return this.findOne({ tenantId, type: "ORGANIZATION_ERASURE", status: "REQUESTED" });
+  }
+
+  async expireExportsForSubject(subjectUserId: string): Promise<void> {
+    await this.getDb()
+      .update(dsrRequests)
+      .set({ status: "EXPIRED", payload: null, lockedAt: null, updatedAt: new Date() })
+      .where(
+        and(
+          eq(dsrRequests.subjectUserId, subjectUserId),
+          eq(dsrRequests.type, "EXPORT"),
+          inArray(dsrRequests.status, ["REQUESTED", "PROCESSING", "READY", "PARTIAL"]),
+        ),
+      );
+  }
+
   async findActiveExportForSubject(subjectUserId: string): Promise<DsrRequest | null> {
     const rows = await this.getDb()
       .select()

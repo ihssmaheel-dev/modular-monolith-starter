@@ -22,7 +22,7 @@ export class PurgeTenantNotesCommand {
     let deleted = 0;
     for (;;) {
       const page = await this.database.withResultTransaction(() =>
-        this.repository.paginate({}, { page: 1, limit: PURGE_BATCH_LIMIT }),
+        this.repository.paginate({}, { page: 1, limit: PURGE_BATCH_LIMIT, includeDeleted: true }),
       );
       if (page.isErr()) return err(page.error);
       if (page.value.items.length === 0) break;

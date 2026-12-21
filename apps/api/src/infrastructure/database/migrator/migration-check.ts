@@ -31,15 +31,36 @@ const HARDENING_POLICIES = [
   "outbox_system_scope",
   "tenant_isolation_notes",
   "tenant_isolation_files",
-  "tenant_isolation_memberships",
-  "tenant_isolation_invitations",
-  "tenant_isolation_organizations",
-  "subject_isolation_dsr_requests",
-  "subject_isolation_notifications",
+  "memberships_select",
+  "memberships_insert",
+  "memberships_update",
+  "memberships_delete",
+  "invitations_select",
+  "invitations_insert",
+  "invitations_update",
+  "invitations_delete",
+  "organizations_select",
+  "organizations_insert",
+  "organizations_update",
+  "organizations_delete",
+  "dsr_requests_select",
+  "dsr_requests_insert",
+  "dsr_requests_update",
+  "dsr_requests_delete",
+  "notifications_select",
+  "notifications_insert",
+  "notifications_update",
+  "notifications_delete",
   "subject_isolation_notification_preferences",
   "subject_isolation_device_tokens",
-  "subject_isolation_notification_batches",
-  "subject_isolation_notification_delivery",
+  "notification_batches_select",
+  "notification_batches_insert",
+  "notification_batches_update",
+  "notification_batches_delete",
+  "notification_delivery_select",
+  "notification_delivery_insert",
+  "notification_delivery_update",
+  "notification_delivery_delete",
   "operation_receipt_scope",
 ] as const;
 
@@ -231,12 +252,28 @@ async function assertHardeningObjects(client: Client): Promise<void> {
     directDeleteRejected = true;
   }
   if (!directDeleteRejected) throw new Error("Audit logs must reject direct deletes");
+  let nullRejected = false;
+  try {
+    await client.query("SELECT public.purge_audit_logs_older_than(NULL)");
+  } catch {
+    nullRejected = true;
+  }
+  if (!nullRejected) throw new Error("Audit retention function must reject NULL days");
   const purgeResult = await client.query<{ purged: number }>(
     "SELECT public.purge_audit_logs_older_than($1)::int AS purged",
     [30],
   );
   if (Number(purgeResult.rows[0]?.purged ?? 0) < 1) {
     throw new Error("Audit retention function did not purge an expired audit record");
+  }
+  const leakedSystemScope = await client.query<{ val: string | null }>(
+    "SELECT NULLIF(current_setting('app.system_scope', true), '') AS val",
+  );
+  const leakedAuditPurge = await client.query<{ val: string | null }>(
+    "SELECT NULLIF(current_setting('app.audit_retention_purge', true), '') AS val",
+  );
+  if (leakedSystemScope.rows[0]?.val === "true" || leakedAuditPurge.rows[0]?.val === "true") {
+    throw new Error("Audit retention function must not leak bypass GUCs");
   }
 }
 

@@ -7,7 +7,7 @@ export class InvitationCreatedEvent {
     public readonly organizationName: string,
     public readonly email: string,
     public readonly role: Exclude<TenantRole, "owner">,
-    public readonly token: string,
+    public readonly sealedToken: string,
     public readonly locale: Locale,
   ) {}
 }

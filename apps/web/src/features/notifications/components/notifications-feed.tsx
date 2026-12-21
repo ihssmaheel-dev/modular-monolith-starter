@@ -67,7 +67,7 @@ export function NotificationsFeed({
                 <button
                   key={item.id}
                   type="button"
-                  disabled={markRead.isPending}
+                  disabled={markRead.isPending && markRead.variables === item.id}
                   onClick={() => !item.readAt && markRead.mutate(item.id)}
                   className={cn(
                     "flex w-full items-start justify-between gap-3 rounded-lg border p-3 text-left disabled:opacity-70",

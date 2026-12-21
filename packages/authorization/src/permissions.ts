@@ -25,6 +25,7 @@ export const Permissions = {
   PRIVACY_ERASE_SELF: "privacy:erase:self",
   PRIVACY_ERASE_TENANT: "privacy:erase:tenant",
   PRIVACY_REQUESTS_READ: "privacy:requests:read",
+  PRIVACY_PURGE_EXECUTE: "privacy:purge:execute",
   // Notifications
   NOTIFICATIONS_READ: "notifications:read",
   NOTIFICATIONS_WRITE: "notifications:write",
@@ -58,6 +59,7 @@ export const RolePermissions: Record<string, Permission[]> = {
     Permissions.PRIVACY_ERASE_SELF,
     Permissions.PRIVACY_ERASE_TENANT,
     Permissions.PRIVACY_REQUESTS_READ,
+    Permissions.PRIVACY_PURGE_EXECUTE,
     Permissions.NOTIFICATIONS_READ,
     Permissions.NOTIFICATIONS_WRITE,
   ],
@@ -76,7 +78,6 @@ export const RolePermissions: Record<string, Permission[]> = {
 export const TenantAdministrativePermissions: Permission[] = [
   Permissions.ORGANIZATIONS_READ,
   Permissions.ORGANIZATIONS_WRITE,
-  Permissions.ORGANIZATIONS_DELETE,
   Permissions.TEAM_READ,
   Permissions.TEAM_INVITE,
   Permissions.TEAM_MANAGE,
@@ -88,7 +89,9 @@ export const TenantAdministrativePermissions: Permission[] = [
   Permissions.FILES_READ,
   Permissions.FILES_UPLOAD,
   Permissions.FILES_DELETE,
-  Permissions.PRIVACY_ERASE_TENANT,
+  Permissions.FILES_WRITE,
+  Permissions.PRIVACY_EXPORT_SELF,
+  Permissions.PRIVACY_ERASE_SELF,
   Permissions.NOTIFICATIONS_READ,
   Permissions.NOTIFICATIONS_WRITE,
 ];
@@ -101,34 +104,18 @@ const PLATFORM_ROLE_PERMISSIONS: Record<string, Permission[]> = {
     Permissions.PRIVACY_EXPORT_SELF,
     Permissions.PRIVACY_ERASE_SELF,
     Permissions.PRIVACY_REQUESTS_READ,
+    Permissions.PRIVACY_PURGE_EXECUTE,
   ],
   user: [Permissions.PRIVACY_EXPORT_SELF, Permissions.PRIVACY_ERASE_SELF],
 };
 
 export const TenantRolePermissions: Record<string, Permission[]> = {
-  owner: TenantAdministrativePermissions,
-  admin: [
-    Permissions.ORGANIZATIONS_READ,
-    Permissions.ORGANIZATIONS_WRITE,
-    Permissions.TEAM_READ,
-    Permissions.TEAM_INVITE,
-    Permissions.TEAM_MANAGE,
-    Permissions.TEAM_REMOVE,
-    Permissions.MEMBERS_READ,
-    Permissions.MEMBERS_WRITE,
-    Permissions.INVITATIONS_READ,
-    Permissions.INVITATIONS_WRITE,
-    Permissions.FILES_READ,
-    Permissions.FILES_UPLOAD,
-    Permissions.FILES_DELETE,
-    Permissions.FILES_WRITE,
-    Permissions.PRIVACY_EXPORT_SELF,
-    Permissions.PRIVACY_ERASE_SELF,
+  owner: [
+    ...TenantAdministrativePermissions,
+    Permissions.ORGANIZATIONS_DELETE,
     Permissions.PRIVACY_ERASE_TENANT,
-    Permissions.PRIVACY_REQUESTS_READ,
-    Permissions.NOTIFICATIONS_READ,
-    Permissions.NOTIFICATIONS_WRITE,
   ],
+  admin: TenantAdministrativePermissions,
   member: [
     Permissions.ORGANIZATIONS_READ,
     Permissions.TEAM_READ,
@@ -143,7 +130,7 @@ export const TenantRolePermissions: Record<string, Permission[]> = {
 };
 
 export function matchesPermission(userPerm: string, requiredPerm: string): boolean {
-  if (userPerm === "*" || userPerm === "admin" || userPerm === requiredPerm) return true;
+  if (userPerm === "*" || userPerm === requiredPerm) return true;
   if (userPerm.endsWith(":*")) {
     const prefix = userPerm.slice(0, -1);
     if (requiredPerm.startsWith(prefix)) return true;
@@ -158,11 +145,7 @@ export function matchesPermission(userPerm: string, requiredPerm: string): boole
     return true;
   if (userPerm === "team:invite" && requiredPerm === "invitations:write") return true;
   if (userPerm === "invitations:write" && requiredPerm === "team:invite") return true;
-  if (
-    userPerm === "team:read" &&
-    (requiredPerm === "members:read" || requiredPerm === "invitations:read")
-  )
-    return true;
+  if (userPerm === "team:read" && requiredPerm === "members:read") return true;
   if (userPerm === "members:read" && requiredPerm === "team:read") return true;
   return false;
 }
@@ -188,11 +171,17 @@ export function resolveUserPermissions(
 ): Permission[] {
   const perms = new Set<Permission>();
   const roleMap = scope === "tenant" ? PLATFORM_ROLE_PERMISSIONS : RolePermissions;
-  if (role && roleMap[role.toLowerCase()]) {
-    for (const p of roleMap[role.toLowerCase()] ?? []) perms.add(p);
+  const normalizedRole = role?.toLowerCase();
+  if (normalizedRole && Object.hasOwn(roleMap, normalizedRole)) {
+    for (const p of roleMap[normalizedRole] ?? []) perms.add(p);
   }
-  if (tenantRole && TenantRolePermissions[tenantRole.toLowerCase()]) {
-    for (const p of TenantRolePermissions[tenantRole.toLowerCase()] ?? []) perms.add(p);
+  const normalizedTenantRole = tenantRole?.toLowerCase();
+  if (
+    scope === "tenant" &&
+    normalizedTenantRole &&
+    Object.hasOwn(TenantRolePermissions, normalizedTenantRole)
+  ) {
+    for (const p of TenantRolePermissions[normalizedTenantRole] ?? []) perms.add(p);
   }
   for (const p of extraPermissions) {
     if (PERMISSION_PATTERN.test(p)) perms.add(p as Permission);

@@ -13,6 +13,7 @@ import { I18nService } from "../../../../infrastructure/i18n/i18n.service";
 import { PinoLoggerService } from "../../../../infrastructure/logger/logger.service";
 import { QueueService } from "../../../../infrastructure/queue/queue.service";
 import { InvitationCreatedEvent } from "../../domain/events/tenancy.events";
+import { unsealInvitationToken } from "../utils/invitation-token-seal";
 import { err, ok, type Result } from "neverthrow";
 
 const EMAIL_RETRY_ATTEMPTS = 5;
@@ -31,8 +32,10 @@ export class InvitationEmailListener {
     event: InvitationCreatedEvent,
     meta?: OutboxEventMetadata,
   ): Promise<Result<void, unknown>> {
-    const operationId = `invitation-email-${meta?.eventId ?? invitationKey(event.token)}`;
-    const data = { ...(await this.buildEmail(event)), operationId };
+    const unsealed = unsealInvitationToken(event.sealedToken);
+    if (unsealed.isErr()) return err(unsealed.error);
+    const operationId = `invitation-email-${meta?.eventId ?? invitationKey(event.sealedToken)}`;
+    const data = { ...(await this.buildEmail(event, unsealed.value)), operationId };
     const queue = this.queue.getQueue<EmailJobData>("email");
     if (!queue) {
       return err({ type: "EMAIL_QUEUE_UNAVAILABLE" });
@@ -53,13 +56,13 @@ export class InvitationEmailListener {
     }
   }
 
-  private async buildEmail(event: InvitationCreatedEvent): Promise<EmailJobData> {
+  private async buildEmail(event: InvitationCreatedEvent, token: string): Promise<EmailJobData> {
     const params = { organization: event.organizationName };
     const translate = (key: string) => this.i18n.t(key, event.locale, params);
     const html = await render(
       React.createElement(OrganizationInvitationEmail, {
         acceptUrl: buildFrontendUrl(env.CLIENT_URL, FRONTEND_ROUTES.acceptInvitation, {
-          token: event.token,
+          token,
         }),
         preview: translate("email.invitation.preview"),
         heading: translate("email.invitation.heading"),

@@ -23,6 +23,7 @@ export function AvatarUpload() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const [picking, setPicking] = React.useState(false);
+  const [errorKey, setErrorKey] = React.useState<string | null>(null);
   const attachMutation = useAttachAvatarMutation();
   const removeMutation = useRemoveAvatarMutation();
 
@@ -41,6 +42,7 @@ export function AvatarUpload() {
 
   const pick = React.useCallback(async () => {
     setPicking(true);
+    setErrorKey(null);
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: [...AVATAR_MIME_TYPES],
@@ -49,7 +51,10 @@ export function AvatarUpload() {
       });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
-      if (!asset.mimeType || !asset.size) return;
+      if (!asset.mimeType || !asset.size) {
+        setErrorKey("api.user.invalidAvatar");
+        return;
+      }
       await attachMutation.mutateAsync({
         uri: asset.uri,
         fileName: asset.name ?? "avatar",
@@ -57,6 +62,9 @@ export function AvatarUpload() {
         fileSize: asset.size,
         onProgress: () => undefined,
       });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      setErrorKey(message === "api.user.invalidAvatar" ? message : "api.error.uploadFailed");
     } finally {
       setPicking(false);
     }
@@ -90,6 +98,13 @@ export function AvatarUpload() {
           </Button>
         )}
         <Text className="text-xs text-muted-foreground">{t("users.avatarHint")}</Text>
+        {errorKey && (
+          <Text className="text-xs text-destructive">
+            {errorKey === "api.user.invalidAvatar"
+              ? t("api.user.invalidAvatar")
+              : t("api.error.uploadFailed")}
+          </Text>
+        )}
       </View>
     </View>
   );

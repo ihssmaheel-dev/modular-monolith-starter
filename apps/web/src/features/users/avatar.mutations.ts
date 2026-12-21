@@ -8,6 +8,10 @@ import { useAuthStore } from "@/stores/auth.store";
 import { putBytesWithProgress, type UploadQueueItem } from "@/features/files/files.mutations";
 
 function toErrorKey(error: unknown): string {
+  if (typeof error === "object" && error !== null && "i18nKey" in error) {
+    const key = (error as { i18nKey?: unknown }).i18nKey;
+    if (typeof key === "string" && key.length > 0) return key;
+  }
   const message = error instanceof Error ? error.message : "";
   if (message === "api.user.invalidAvatar") return message;
   return "api.error.uploadFailed";

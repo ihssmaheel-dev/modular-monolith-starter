@@ -6,7 +6,7 @@ import { RequestIdInterceptor } from "./request-id.interceptor";
 import { REQUEST_ID_HEADER } from "../utils/request-id.utils";
 
 describe("RequestIdInterceptor", () => {
-  it("sets requestId when CLS is active and clears on finalize", async () => {
+  it("sets requestId when CLS is active and preserves it for error filters", async () => {
     const cls = {
       isActive: vi.fn().mockReturnValue(true),
       set: vi.fn(),
@@ -28,7 +28,7 @@ describe("RequestIdInterceptor", () => {
 
     expect(cls.set).toHaveBeenCalledWith("requestId", "req-123");
     expect(response.header).toHaveBeenCalledWith(REQUEST_ID_HEADER, "req-123");
-    expect(cls.set).toHaveBeenCalledWith("requestId", undefined);
+    expect(cls.set).not.toHaveBeenCalledWith("requestId", undefined);
   });
 
   it("does not throw when CLS context is inactive during finalize", async () => {

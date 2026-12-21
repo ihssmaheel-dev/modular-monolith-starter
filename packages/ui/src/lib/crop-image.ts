@@ -79,17 +79,12 @@ export async function getCroppedCanvas(
   outCtx.imageSmoothingEnabled = true;
   outCtx.imageSmoothingQuality = "high";
 
-  outCtx.drawImage(
-    rotCanvas,
-    pixelCrop.x,
-    pixelCrop.y,
-    pixelCrop.width,
-    pixelCrop.height,
-    0,
-    0,
-    outputWidth,
-    outputHeight,
-  );
+  const cropX = Math.max(0, Math.min(bBoxWidth - 1, Math.round(pixelCrop.x)));
+  const cropY = Math.max(0, Math.min(bBoxHeight - 1, Math.round(pixelCrop.y)));
+  const cropWidth = Math.max(1, Math.min(bBoxWidth - cropX, Math.round(pixelCrop.width)));
+  const cropHeight = Math.max(1, Math.min(bBoxHeight - cropY, Math.round(pixelCrop.height)));
+
+  outCtx.drawImage(rotCanvas, cropX, cropY, cropWidth, cropHeight, 0, 0, outputWidth, outputHeight);
 
   return outCanvas;
 }
@@ -130,7 +125,7 @@ export async function getCroppedImg(
   }
 
   const resolvedFileName =
-    blob.type === FALLBACK_MIME_TYPE && fileName.endsWith(".webp")
+    blob.type === FALLBACK_MIME_TYPE && fileName.toLowerCase().endsWith(".webp")
       ? fileName.replace(/\.webp$/i, ".jpg")
       : fileName;
 

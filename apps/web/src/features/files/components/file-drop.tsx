@@ -38,6 +38,7 @@ const UPLOAD_ERROR_KEYS = new Set([
   "api.error.fileTooLarge",
   "api.error.quotaExceeded",
   "api.file.metadataMismatch",
+  "api.file.processingTimeout",
 ]);
 
 function toUploadErrorKey(error: unknown): string {
@@ -70,7 +71,9 @@ export function FileDrop({
   );
 
   const enqueue = useCallback(
-    async (files: File[]) => {
+    async (incomingFiles: File[]) => {
+      const files = multiple ? incomingFiles : incomingFiles.slice(0, 1);
+      if (files.length === 0) return;
       const fresh: QueuedUpload[] = files.map((file, index) => ({
         key: `${Date.now()}-${index}-${file.name}`,
         name: file.name,
@@ -100,13 +103,18 @@ export function FileDrop({
       }
       if (done > 0) onUploaded?.(done);
     },
-    [accept, maxSizeBytes, upload, onUploaded, patch, reportProgress],
+    [accept, maxSizeBytes, multiple, upload, onUploaded, patch, reportProgress],
   );
 
   const retry = useCallback(
     async (key: string) => {
       const row = queue.find((item) => item.key === key);
       if (!row?.file) return;
+      const errorKey = validateFile(row.file, accept, maxSizeBytes);
+      if (errorKey) {
+        patch(key, { status: "error", errorKey });
+        return;
+      }
       patch(key, { status: "uploading", progress: 0, errorKey: undefined });
       try {
         await upload(row.file, (ratio) => reportProgress(key, ratio));
@@ -116,7 +124,7 @@ export function FileDrop({
         patch(key, { status: "error", errorKey: toUploadErrorKey(error) });
       }
     },
-    [queue, upload, onUploaded, patch, reportProgress],
+    [accept, maxSizeBytes, queue, upload, onUploaded, patch, reportProgress],
   );
 
   const hasFinished = queue.some((item) => item.status === "done" || item.status === "error");

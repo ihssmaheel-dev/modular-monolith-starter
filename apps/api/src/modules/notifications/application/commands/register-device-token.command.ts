@@ -34,7 +34,9 @@ export class RegisterDeviceTokenCommand {
       return ok(saved.value);
     };
     if (!this.database) return operation();
-    const result = await this.database.withResultTransaction(operation);
+    const result = await this.database.withSystemScope(() =>
+      this.database!.withResultTransaction(operation),
+    );
     return result.mapErr((error) =>
       error.type === "TRANSACTION_FAILED" ? error : { type: "DEVICE_TOKEN_INVALID" as const },
     );

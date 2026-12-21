@@ -44,7 +44,9 @@ export class StorageService implements OnApplicationShutdown {
     this.circuitBreaker = new CircuitBreaker(
       {
         failureThreshold: 5,
+        errorThresholdPercentage: 50,
         resetTimeoutMs: 10000,
+        timeoutMs: 35_000,
         onStateChange: (state) => this.metricsRecorder.recordCircuitBreakerState(state),
       },
       { code: "CIRCUIT_OPEN", message: "api.error.circuitOpen" },

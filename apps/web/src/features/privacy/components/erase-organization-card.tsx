@@ -29,11 +29,15 @@ export function EraseOrganizationCard() {
   if (!tenantId) return null;
 
   const confirm = async () => {
-    await eraseMutation.mutateAsync({ organizationId: tenantId, confirmationName: confirmation });
-    setOpen(false);
-    setConfirmation("");
-    clearTenant(null);
-    navigate({ to: FRONTEND_ROUTES.dashboard });
+    try {
+      await eraseMutation.mutateAsync({ organizationId: tenantId, confirmationName: confirmation });
+      setOpen(false);
+      setConfirmation("");
+      clearTenant(null);
+      navigate({ to: FRONTEND_ROUTES.dashboard });
+    } catch {
+      // Failure state displayed via eraseMutation.isError and toast
+    }
   };
 
   return (
@@ -57,9 +61,9 @@ export function EraseOrganizationCard() {
         <ConfirmDialog
           title={t("privacy.eraseOrgTitle")}
           description={t("privacy.eraseOrgDescription")}
-          confirmText={t("privacy.eraseAccount")}
+          confirmText={t("privacy.eraseOrgTitle")}
           cancelText={t("common.cancel")}
-          pendingText={t("privacy.erasingAccount")}
+          pendingText={t("common.loading")}
           variant="destructive"
           open={open}
           onOpenChange={setOpen}
@@ -70,6 +74,9 @@ export function EraseOrganizationCard() {
             </Button>
           }
         />
+        {eraseMutation.isError && (
+          <p className="text-sm text-destructive">{t("api.privacy.erasureFailed")}</p>
+        )}
       </CardContent>
     </Card>
   );

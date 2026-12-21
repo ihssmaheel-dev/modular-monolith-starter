@@ -47,14 +47,18 @@ export function OrganizationSwitcher() {
 
   const organizations = useMemo(() => orgsQuery.data?.items ?? [], [orgsQuery.data?.items]);
 
-  // Auto-select first organization if none is selected in multi-tenant mode
   useEffect(() => {
-    if (!isMultiTenant || organizations.length === 0) return;
+    if (!isMultiTenant) return;
+    if (orgsQuery.isSuccess && organizations.length === 0 && tenantId !== null) {
+      setTenantId(null);
+      return;
+    }
+    if (organizations.length === 0) return;
     const currentMatches = organizations.some((org) => org.id === tenantId);
     if (!tenantId || !currentMatches) {
-      setTenantId(organizations[0].id);
+      setTenantId(organizations[0]!.id);
     }
-  }, [isMultiTenant, organizations, tenantId, setTenantId]);
+  }, [isMultiTenant, orgsQuery.isSuccess, organizations, tenantId, setTenantId]);
 
   const activeOrg = organizations.find((org) => org.id === tenantId);
 
@@ -129,7 +133,17 @@ export function OrganizationSwitcher() {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+      <Dialog
+        open={createDialogOpen}
+        onOpenChange={(nextOpen) => {
+          setCreateDialogOpen(nextOpen);
+          if (!nextOpen) {
+            setOrgName("");
+            setSlug("");
+            setErrorMsg(null);
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t("tenancy.createOrganization")}</DialogTitle>
@@ -151,7 +165,7 @@ export function OrganizationSwitcher() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="org-slug" className="text-xs font-medium">
-                {t("tenancy.orgSlug")} ({t("common.optional", "optional")})
+                {t("tenancy.orgSlug")} ({t("common.optional")})
               </Label>
               <Input
                 id="org-slug"
@@ -169,14 +183,14 @@ export function OrganizationSwitcher() {
                 size="sm"
                 onClick={() => setCreateDialogOpen(false)}
               >
-                {t("common.cancel", "Cancel")}
+                {t("common.cancel")}
               </Button>
               <Button
                 type="submit"
                 size="sm"
                 disabled={!orgName.trim() || createMutation.isPending}
               >
-                {createMutation.isPending ? t("common.saving", "Creating...") : t("tenancy.create")}
+                {createMutation.isPending ? t("common.loading") : t("tenancy.create")}
               </Button>
             </DialogFooter>
           </form>

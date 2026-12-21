@@ -1,4 +1,5 @@
-import { pgTable, text, timestamp, pgEnum, index } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, pgTable, text, timestamp, pgEnum, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations.schema";
 
 export const invitationRoleEnum = pgEnum("invitation_role", ["admin", "member"]);
@@ -23,6 +24,11 @@ export const invitations = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("invitations_email_normalized", sql`${t.email} = lower(btrim(${t.email}))`),
+    uniqueIndex("invitations_pending_unique")
+      .on(t.tenantId, sql`lower(${t.email})`)
+      .where(sql`${t.status} = 'pending'`),
+    index("invitations_email_lower_idx").on(sql`lower(${t.email})`),
     index("invitations_tenant_email_status_idx").on(t.tenantId, t.email, t.status),
     index("invitations_token_hash_idx").on(t.tokenHash),
     index("invitations_expires_at_idx").on(t.expiresAt),

@@ -40,6 +40,8 @@ export class UsersEmailChangeController {
     private readonly i18n: I18nService,
   ) {}
 
+  // allow-authenticated-only-route: every authenticated user may request an
+  // email change for their own account; command enforces self-scope.
   @Post("me/email-change/request")
   @HttpCode(HttpStatus.CREATED)
   @Idempotent()
@@ -52,7 +54,11 @@ export class UsersEmailChangeController {
     // email change for their own account. The command enforces self-scope.
     const lang = req?.headers["accept-language"];
     const actor = requireAuthenticatedUser(req);
-    const result = await this.requestEmailChangeCommand.execute(actor, body.email);
+    const result = await this.requestEmailChangeCommand.execute(
+      actor,
+      body.email,
+      this.i18n.getLocale(lang),
+    );
     handleResult(
       result,
       {

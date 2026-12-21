@@ -76,4 +76,13 @@ describe("PrivacyExportWorker", () => {
 
     expect(repository.markExportAttemptFailed).toHaveBeenCalledWith("export-1", 3, true);
   });
+
+  it("marks oversized terminal export failures immediately without retrying", async () => {
+    vi.mocked(repository.claimExportBatch).mockResolvedValue([claimed(1)]);
+    vi.mocked(command.process).mockResolvedValue(err({ type: "EXPORT_FAILED", terminal: true }));
+
+    await worker.processPending();
+
+    expect(repository.markExportAttemptFailed).toHaveBeenCalledWith("export-1", 1, true);
+  });
 });

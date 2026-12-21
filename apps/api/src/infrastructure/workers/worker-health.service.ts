@@ -32,11 +32,6 @@ export class WorkerHealthService implements OnModuleInit, OnModuleDestroy {
   async beat(): Promise<void> {
     if (env.PROCESS_ROLE === "api") return;
     this.metrics.setGauge("worker_process_up", "Worker process event loop is active", 1);
-    this.metrics.setGauge(
-      "worker_heartbeat_timestamp_seconds",
-      "Unix timestamp of the most recent worker heartbeat attempt",
-      Date.now() / 1000,
-    );
     const client = this.redis.getClient();
     if (!client) return;
     try {
@@ -45,6 +40,11 @@ export class WorkerHealthService implements OnModuleInit, OnModuleDestroy {
         client.set(this.key, new Date(now).toISOString(), "EX", HEARTBEAT_TTL_SECONDS),
         client.zadd(WORKER_HEARTBEATS_REGISTRY_KEY, now, this.workerId),
       ]);
+      this.metrics.setGauge(
+        "worker_heartbeat_timestamp_seconds",
+        "Unix timestamp of the most recent verified Redis worker heartbeat",
+        now / 1000,
+      );
     } catch (error) {
       this.logger.warn({ error }, "Worker heartbeat failed");
     }

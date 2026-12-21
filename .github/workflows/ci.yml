@@ -45,6 +45,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Architecture, generator, and format checks
         run: |
+          pnpm theme:check
           pnpm rules:check
           pnpm test:generator
           pnpm format:check

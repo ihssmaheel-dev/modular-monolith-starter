@@ -81,12 +81,12 @@ describe("AcceptInvitationCommand", () => {
   it("maps a failed acceptance to an invalid invitation", async () => {
     vi.mocked(invitations.findByTokenHash).mockResolvedValue(ok(invitation(actor.email)));
     vi.mocked(memberships.findMembership).mockResolvedValue(ok(null));
-    vi.mocked(memberships.create).mockResolvedValue(ok(membership()));
     vi.mocked(invitations.markAccepted).mockResolvedValue(ok(null));
 
     const result = await command.execute("token", actor);
 
     expect(result).toMatchObject({ error: { type: "INVITATION_INVALID" } });
+    expect(memberships.create).not.toHaveBeenCalled();
   });
 
   it("maps lookup failures to a safe tenancy error", async () => {

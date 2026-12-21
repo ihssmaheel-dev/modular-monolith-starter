@@ -15,6 +15,7 @@ if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(moduleName)) {
 
 const basePath = path.join(__dirname, "../apps/api/src/modules", moduleName);
 const pascalName = toPascalCase(moduleName);
+const camelName = pascalName.charAt(0).toLowerCase() + pascalName.slice(1);
 
 if (fs.existsSync(basePath)) {
   console.error(`Module '${moduleName}' already exists.`);
@@ -122,13 +123,13 @@ const repositoryContent = `import { Injectable } from "@nestjs/common";
 import { DatabaseService } from "../../../../infrastructure/database";
 import { TenantContextService } from "../../../../infrastructure/database";
 import { BaseRepository } from "../../../../infrastructure/database";
-import { ${moduleName}Table, type ${pascalName}Row } from "../schemas/${moduleName}.schema";
+import { ${camelName}Table, type ${pascalName}Row } from "../schemas/${moduleName}.schema";
 import { ${pascalName} } from "../../domain/entities/${moduleName}.entity";
 
 @Injectable()
 export class ${pascalName}Repository extends BaseRepository<${pascalName}, ${pascalName}Row> {
   constructor(database: DatabaseService, tenantContext: TenantContextService) {
-    super(${moduleName}Table, database, tenantContext, true);
+    super(${camelName}Table, database, tenantContext, true);
   }
 
   protected toDomain(row: ${pascalName}Row): ${pascalName} {
@@ -143,7 +144,7 @@ fs.writeFileSync(
 
 const schemaContent = `import { pgTable, text, timestamp, index } from "drizzle-orm/pg-core";
 
-export const ${moduleName}Table = pgTable(
+export const ${camelName}Table = pgTable(
   "${moduleName}",
   {
     id: text("id").primaryKey(),
@@ -158,7 +159,7 @@ export const ${moduleName}Table = pgTable(
   (t) => [index("${moduleName}_tenant_id_idx").on(t.tenantId)],
 );
 
-export type ${pascalName}Row = typeof ${moduleName}Table.$inferSelect;
+export type ${pascalName}Row = typeof ${camelName}Table.$inferSelect;
 `;
 fs.writeFileSync(
   path.join(basePath, "infrastructure/schemas", `${moduleName}.schema.ts`),

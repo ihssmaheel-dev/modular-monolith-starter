@@ -1,4 +1,14 @@
-import { pgTable, text, timestamp, integer, pgEnum, index, jsonb } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  check,
+  pgTable,
+  text,
+  timestamp,
+  integer,
+  pgEnum,
+  index,
+  jsonb,
+} from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const fileParentTypeEnum = pgEnum("file_parent_type", ["note", "user", "general"]);
@@ -18,7 +28,7 @@ export const files = pgTable(
     key: text("key").notNull(),
     fileName: text("file_name").notNull(),
     contentType: text("content_type").notNull(),
-    fileSize: integer("file_size").notNull(),
+    fileSize: bigint("file_size", { mode: "number" }).notNull(),
     bucket: text("bucket").notNull(),
     parentId: text("parent_id"),
     parentType: fileParentTypeEnum("parent_type").notNull().default("general"),
@@ -55,6 +65,8 @@ export const files = pgTable(
       .where(sql`"deleted_at" IS NULL`),
     index("files_key_idx").on(t.key),
     index("files_deleted_at_idx").on(t.deletedAt),
+    check("files_file_size_non_negative", sql`${t.fileSize} >= 0`),
+    check("files_scan_attempts_non_negative", sql`${t.scanAttempts} >= 0`),
   ],
 );
 

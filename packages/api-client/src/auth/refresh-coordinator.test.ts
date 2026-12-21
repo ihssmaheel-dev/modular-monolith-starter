@@ -67,13 +67,17 @@ describe("refresh coordinator", () => {
     expect(onAuthRefreshed).not.toHaveBeenCalled();
   });
 
-  it("requires Web Locks in a browser runtime", async () => {
+  it("falls back to per-instance refresh when Web Locks are unavailable", async () => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("document", { cookie: "" });
     vi.stubGlobal("navigator", {});
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(REFRESHED)));
     const coordinator = createRefreshCoordinator("https://api.test/api/v1", {});
 
-    await expect(coordinator.refresh()).resolves.toEqual({ kind: "unsupported" });
+    await expect(coordinator.refresh()).resolves.toEqual({
+      kind: "refreshed",
+      response: REFRESHED,
+    });
   });
 
   it.each([200, 401])(

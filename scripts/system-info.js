@@ -70,8 +70,8 @@ const SERVICES = [
   {
     group: "OBSERVABILITY & MONITORING",
     name: "cAdvisor",
-    port: 8080,
-    desc: "http://localhost:8080",
+    port: 8081,
+    desc: "http://localhost:8081",
   },
 ];
 

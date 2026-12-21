@@ -68,6 +68,27 @@ export class NotificationsRepository extends BaseRepository<Notification, Notifi
       .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
   }
 
+  async appendDeliveredChannels(
+    id: string,
+    channels: NotificationChannel[],
+  ): Promise<Result<void, never>> {
+    const unique = [...new Set(channels)];
+    if (unique.length === 0) return ok(undefined);
+    const db = this.getDb();
+    const arrayJson = JSON.stringify(unique);
+    await (db as unknown as { execute: (query: unknown) => Promise<unknown> })
+      .execute(sql`UPDATE notifications
+      SET delivered_channels = (
+        SELECT COALESCE(jsonb_agg(DISTINCT elem), '[]'::jsonb)
+        FROM jsonb_array_elements_text(
+          COALESCE(delivered_channels, '[]'::jsonb) || ${arrayJson}::jsonb
+        ) AS elem
+      ),
+      updated_at = NOW()
+      WHERE id = ${id}`);
+    return ok(undefined);
+  }
+
   async deleteByUser(userId: string): Promise<void> {
     const db = this.getDb();
     const deleter = db as unknown as {

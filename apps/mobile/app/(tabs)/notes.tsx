@@ -50,7 +50,9 @@ export default function Notes() {
         refreshControl={
           <RefreshControl
             refreshing={notesQuery.isRefetching}
-            onRefresh={() => notesQuery.refetch()}
+            onRefresh={() => {
+              void notesQuery.refetch();
+            }}
           />
         }
         ListHeaderComponent={
@@ -120,7 +122,7 @@ export default function Notes() {
                 <Text className="text-sm font-medium">{t("common.next")}</Text>
               </Pressable>
             </View>
-          ) : null
+          ) : undefined
         }
       />
     </View>

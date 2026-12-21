@@ -8,6 +8,7 @@ type ThemeProviderProps = {
   defaultTheme?: Theme;
   storageKey?: string;
   disableTransitionOnChange?: boolean;
+  nonce?: string;
 };
 
 type ThemeProviderState = {
@@ -32,8 +33,9 @@ function getSystemTheme(): ResolvedTheme {
   return window.matchMedia(COLOR_SCHEME_QUERY).matches ? "dark" : "light";
 }
 
-function disableTransitionsTemporarily() {
+function disableTransitionsTemporarily(nonce?: string) {
   const style = document.createElement("style");
+  if (nonce) style.nonce = nonce;
   style.appendChild(
     document.createTextNode(
       "*,*::before,*::after{-webkit-transition:none!important;transition:none!important}",
@@ -55,18 +57,29 @@ export function ThemeProvider({
   defaultTheme = "system",
   storageKey = "theme",
   disableTransitionOnChange = true,
+  nonce,
   ...props
 }: ThemeProviderProps) {
   const [theme, setThemeState] = React.useState<Theme>(() => {
     if (typeof window === "undefined") return defaultTheme;
-    const storedTheme = localStorage.getItem(storageKey);
-    if (isTheme(storedTheme)) return storedTheme;
+    try {
+      const storedTheme = localStorage.getItem(storageKey);
+      if (isTheme(storedTheme)) return storedTheme;
+    } catch {
+      // Ignore storage access failures in restricted environments
+    }
     return defaultTheme;
   });
 
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
-      if (typeof window !== "undefined") localStorage.setItem(storageKey, nextTheme);
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(storageKey, nextTheme);
+        } catch {
+          // Ignore storage write failures
+        }
+      }
       setThemeState(nextTheme);
     },
     [storageKey],
@@ -76,12 +89,15 @@ export function ThemeProvider({
     (nextTheme: Theme) => {
       const root = document.documentElement;
       const resolvedTheme = nextTheme === "system" ? getSystemTheme() : nextTheme;
-      const restoreTransitions = disableTransitionOnChange ? disableTransitionsTemporarily() : null;
+      const restoreTransitions = disableTransitionOnChange
+        ? disableTransitionsTemporarily(nonce)
+        : null;
       root.classList.remove("light", "dark");
       root.classList.add(resolvedTheme);
+      root.style.colorScheme = resolvedTheme;
       if (restoreTransitions) restoreTransitions();
     },
-    [disableTransitionOnChange],
+    [disableTransitionOnChange, nonce],
   );
 
   React.useEffect(() => {

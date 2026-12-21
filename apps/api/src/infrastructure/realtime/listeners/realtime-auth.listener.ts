@@ -41,6 +41,11 @@ export class RealtimeAuthListener implements OnModuleInit, OnModuleDestroy {
     if (!client) return;
     try {
       this.subscriber = client.duplicate();
+      if (typeof this.subscriber.on === "function") {
+        this.subscriber.on("error", (error) => {
+          this.logger.error({ error }, "Realtime auth subscriber connection error");
+        });
+      }
       await this.subscriber.subscribe(AUTH_REVOCATION_CHANNEL);
       this.subscriber.on("message", (_channel, message) => this.handleRemote(message));
     } catch (error) {

@@ -36,6 +36,7 @@ export const outboxEvents = pgTable(
   },
   (t) => [
     check("outbox_schema_version_positive", sql`${t.schemaVersion} > 0`),
+    check("outbox_attempts_non_negative", sql`${t.attempts} >= 0`),
     index("outbox_status_next_attempt_idx").on(t.status, t.nextAttemptAt),
     index("outbox_status_locked_idx").on(t.status, t.lockedAt),
     index("outbox_status_updated_idx").on(t.status, t.updatedAt),

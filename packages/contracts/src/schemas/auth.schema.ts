@@ -9,7 +9,7 @@ export const RegisterSchema = z.object({
 
 export const LoginSchema = z.object({
   email: EmailInputSchema,
-  password: z.string().min(1),
+  password: z.string().min(1).max(256),
 });
 
 export const ForgotPasswordSchema = z.object({
@@ -17,12 +17,12 @@ export const ForgotPasswordSchema = z.object({
 });
 
 export const ResetPasswordSchema = z.object({
-  token: z.string().min(1),
+  token: z.string().min(1).max(512),
   password: z.string().min(8).max(128),
 });
 
 export const RefreshTokenSchema = z.object({
-  refreshToken: z.string().min(1).optional(),
+  refreshToken: z.string().min(1).max(2048).optional(),
 });
 
 export const VerifyEmailSchema = z.object({

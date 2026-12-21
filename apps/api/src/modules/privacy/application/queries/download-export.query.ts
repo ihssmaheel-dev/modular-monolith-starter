@@ -21,7 +21,7 @@ export class DownloadExportQuery {
     if (request.type !== "EXPORT") return err({ type: "DSR_NOT_FOUND", requestId: id });
     const downloadable = request.status === "READY" || request.status === "PARTIAL";
     if (!downloadable || request.isExpired()) {
-      if (downloadable) await this.requests.updateById(id, { status: "EXPIRED" });
+      if (downloadable) await this.requests.updateById(id, { status: "EXPIRED", payload: null });
       return err({ type: "DSR_EXPIRED", requestId: id });
     }
 

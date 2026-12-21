@@ -1,17 +1,19 @@
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useTheme } from "@/theme/theme-provider";
 import { mobileTokens } from "@/theme/tokens.generated";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CreateNoteSchema, noteDetailPath, type CreateNoteDto } from "@repo/contracts";
 import { useCreateNoteMutation } from "@/features/notes/notes.mutations";
+import { getMobileEnv } from "@/lib/env";
 
 export default function NewNote() {
   const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
   const colors = mobileTokens[resolvedTheme];
+  const examplesEnabled = getMobileEnv().EXPO_PUBLIC_EXAMPLE_FEATURES_ENABLED;
   const form = useForm<CreateNoteDto>({
     resolver: zodResolver(CreateNoteSchema),
     defaultValues: { title: "", content: "" },
@@ -19,6 +21,8 @@ export default function NewNote() {
   const mutation = useCreateNoteMutation({
     onSuccess: (note) => router.replace(noteDetailPath(note.id) as "/notes/[id]"),
   });
+
+  if (!examplesEnabled) return <Redirect href="/(tabs)" />;
 
   return (
     <ScrollView
@@ -84,7 +88,9 @@ export default function NewNote() {
         <Pressable
           className="rounded-lg bg-primary px-4 py-3 disabled:opacity-50"
           disabled={mutation.isPending}
-          onPress={form.handleSubmit((data) => mutation.mutate(data))}
+          onPress={() => {
+            void form.handleSubmit((data) => mutation.mutate(data))();
+          }}
         >
           <Text className="font-semibold text-primary-foreground">
             {mutation.isPending ? t("notes.creating") : t("notes.createButton")}

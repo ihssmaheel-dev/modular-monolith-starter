@@ -89,7 +89,8 @@ export class MembershipsController {
     @Body(new ZodValidationPipe(UpdateMemberSchema)) body: UpdateMemberInput,
     @Req() request: FastifyRequest,
   ): Promise<MemberResponse> {
-    const result = await this.updateMember.execute(userId, body.role);
+    const actor = requireAuthenticatedUser(request);
+    const result = await this.updateMember.execute(userId, body.role, actor.sub);
     return toMemberResponse(this.handle(result, MEMBERSHIP_ERRORS, request));
   }
 
@@ -102,7 +103,8 @@ export class MembershipsController {
     @Param("userId", new ZodValidationPipe(z.string().min(1))) userId: string,
     @Req() request: FastifyRequest,
   ): Promise<void> {
-    this.handle(await this.removeMember.execute(userId), MEMBERSHIP_ERRORS, request);
+    const actor = requireAuthenticatedUser(request);
+    this.handle(await this.removeMember.execute(userId, actor.sub), MEMBERSHIP_ERRORS, request);
   }
 
   @Post("invitations")
@@ -135,6 +137,7 @@ export class MembershipsController {
     return { ...value, items: value.items.map(toInvitationResponse) };
   }
 
+  // allow-authenticated-only-route: invited user accepts with their own verified identity
   @Post("invitations/accept")
   @HttpCode(HttpStatus.OK)
   @TenantAgnostic()

@@ -43,6 +43,13 @@ const CREATE_SESSION_SCRIPT = `
   return #expired
 `;
 
+const TOUCH_SESSION_SCRIPT = `
+  local ttl = redis.call('TTL', KEYS[1])
+  if ttl <= 0 then return 0 end
+  redis.call('SET', KEYS[1], ARGV[1], 'EX', ttl)
+  return 1
+`;
+
 const ROTATE_REFRESH_SCRIPT = `
   local ttl = redis.call('TTL', KEYS[3])
   if ttl <= 0 then return 'unavailable' end
@@ -87,18 +94,26 @@ export class SessionService {
 
     try {
       const key = sessionKey(sessionId);
+      const ttl = sessionTtlSeconds();
       await client.eval(
         CREATE_SESSION_SCRIPT,
         2,
         key,
         userSessionsKey(input.userId),
-        sessionTtlSeconds().toString(),
+        ttl.toString(),
         JSON.stringify(session),
         now.toString(),
         sessionId,
         MAX_ACTIVE_SESSIONS.toString(),
         SESSION_PREFIX,
       );
+      if (input.initialJti) {
+        await client.setex(
+          `${REFRESH_FAMILY_PREFIX}${input.userId}:${sessionId}`,
+          ttl,
+          input.initialJti,
+        );
+      }
       this.logger.info({ sessionId, userId: input.userId }, "Session created");
       return ok(session);
     } catch (error) {
@@ -151,7 +166,11 @@ export class SessionService {
     if (!client) return null;
     const raw = await client.get(sessionKey(sessionId));
     if (!raw) return null;
-    return JSON.parse(raw) as SessionData;
+    try {
+      return JSON.parse(raw) as SessionData;
+    } catch {
+      return null;
+    }
   }
 
   async validate(sessionId: string, ip: string): Promise<SessionData | null> {
@@ -171,7 +190,13 @@ export class SessionService {
     }
 
     session.lastAccessedAt = Date.now();
-    await client.set(sessionKey(sessionId), JSON.stringify(session), "KEEPTTL");
+    const touched = await client.eval(
+      TOUCH_SESSION_SCRIPT,
+      1,
+      sessionKey(sessionId),
+      JSON.stringify(session),
+    );
+    if (touched !== 1 && touched !== "1") return null;
 
     return session;
   }
@@ -181,6 +206,7 @@ export class SessionService {
     if (!client) return;
 
     const session = await this.getById(sessionId);
+    await client.setex(tokenRevocationKey(sessionId), TOKEN_REVOCATION_TTL_SECONDS, "1");
     if (!session) return;
 
     await client.del(sessionKey(sessionId));
@@ -189,7 +215,6 @@ export class SessionService {
     } catch {
       // Best-effort index cleanup; resilient against legacy index key shapes
     }
-    await client.setex(tokenRevocationKey(sessionId), TOKEN_REVOCATION_TTL_SECONDS, "1");
 
     this.logger.info({ sessionId, userId: session.userId }, "Session revoked");
   }

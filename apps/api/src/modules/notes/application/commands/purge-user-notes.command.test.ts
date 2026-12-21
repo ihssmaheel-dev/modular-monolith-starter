@@ -44,7 +44,7 @@ describe("PurgeUserNotesCommand", () => {
     if (result.isOk()) expect(result.value).toEqual({ deleted: 501 });
     expect(repository.paginate).toHaveBeenCalledWith(
       { createdBy: "user-1" },
-      { page: 1, limit: 500 },
+      { page: 1, limit: 500, includeDeleted: true },
     );
     expect(repository.deleteById).toHaveBeenCalledTimes(501);
   });

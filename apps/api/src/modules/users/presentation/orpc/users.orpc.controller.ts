@@ -86,6 +86,7 @@ export class UsersOrpcController {
     );
   }
 
+  // allow-authenticated-only-route: self-serve profile edit
   @Implement(usersContract.updateMe)
   @Idempotent()
   updateMe(@Req() request: FastifyRequest) {
@@ -98,6 +99,7 @@ export class UsersOrpcController {
     );
   }
 
+  // allow-authenticated-only-route: self-serve email change request
   @Implement(usersContract.requestEmailChange)
   @Idempotent()
   @NoDatabaseTransaction()
@@ -125,9 +127,9 @@ export class UsersOrpcController {
     );
   }
 
+  // allow-authenticated-only-route: self-serve avatar attach
   @Implement(usersContract.attachAvatar)
   @Idempotent()
-  @RequirePermission("users:write")
   attachAvatar(@Req() request: FastifyRequest) {
     return implement(usersContract.attachAvatar).handler(({ input }) =>
       invokeOrpc(
@@ -138,9 +140,9 @@ export class UsersOrpcController {
     );
   }
 
+  // allow-authenticated-only-route: self-serve avatar remove
   @Implement(usersContract.removeAvatar)
   @Idempotent()
-  @RequirePermission("users:write")
   removeAvatar(@Req() request: FastifyRequest) {
     return implement(usersContract.removeAvatar).handler(() =>
       invokeOrpc(

@@ -15,7 +15,11 @@ export function useAttachAvatarMutation() {
         throw new Error("api.user.invalidAvatar");
       }
       const uploaded = await upload.mutateAsync(item);
-      const response = await getApiClient().users.attachAvatar({ fileId: uploaded.id });
+      let response = await getApiClient().users.attachAvatar({ fileId: uploaded.id });
+      for (let attempt = 0; attempt < 5 && response.status === 409; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        response = await getApiClient().users.attachAvatar({ fileId: uploaded.id });
+      }
       if (response.status !== 201) throw new Error("api.error.uploadFailed");
       return response.body;
     },

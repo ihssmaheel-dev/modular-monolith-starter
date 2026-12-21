@@ -68,7 +68,9 @@ export default function ForgotPassword() {
             <Pressable
               className="rounded-lg bg-primary py-3 disabled:opacity-50"
               disabled={mutation.isPending}
-              onPress={form.handleSubmit((data) => mutation.mutate(data))}
+              onPress={() => {
+                void form.handleSubmit((data) => mutation.mutate(data))();
+              }}
             >
               <Text className="text-center font-semibold text-primary-foreground">
                 {mutation.isPending ? t("auth.sending") : t("auth.sendResetLink")}

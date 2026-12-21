@@ -75,58 +75,66 @@ export class RequestAccountErasureCommand {
     return ok(result.value);
   }
 
-  private async persist(
+  private persist(
     actor: AuthenticatedUser,
     email: string,
     passwordHash: string,
   ): Promise<Result<DsrRequest, PrivacyError>> {
-    const existing = await this.requests.findPendingErasureForSubject(actor.sub);
-    if (existing.isErr()) return err({ type: "ERASURE_FAILED" });
-    if (existing.value) return err({ type: "ERASURE_ALREADY_REQUESTED" });
+    const run = async (): Promise<Result<DsrRequest, PrivacyError>> => {
+      const existing = await this.requests.findPendingErasureForSubject(actor.sub);
+      if (existing.isErr()) return err({ type: "ERASURE_FAILED" });
+      if (existing.value) return err({ type: "ERASURE_ALREADY_REQUESTED" });
 
-    const deletable = await this.canDeleteUser.execute(actor.sub);
-    if (deletable.isErr()) return err({ type: "LAST_OWNER_BLOCKED" });
+      const deletable = await this.canDeleteUser.execute(actor.sub);
+      if (deletable.isErr()) return err({ type: "LAST_OWNER_BLOCKED" });
 
-    // Page every membership: capping at the first page would leave
-    // later organizations unpurged at fulfill time.
-    const tenantIds = await this.collectTenantIds(actor);
-    if (tenantIds.isErr()) return err(tenantIds.error);
+      // Page every membership: capping at the first page would leave
+      // later organizations unpurged at fulfill time.
+      const tenantIds = await this.collectTenantIds(actor);
+      if (tenantIds.isErr()) return err(tenantIds.error);
 
-    const version = await this.incrementAuthVersion.execute(actor.sub);
-    if (version.isErr()) return err({ type: "ERASURE_FAILED" });
+      const version = await this.incrementAuthVersion.execute(actor.sub);
+      if (version.isErr()) return err({ type: "ERASURE_FAILED" });
 
-    const anonymized = await this.anonymizeUser.execute(actor.sub, passwordHash);
-    if (anonymized.isErr()) return err({ type: "ERASURE_FAILED" });
+      const anonymized = await this.anonymizeUser.execute(actor.sub, passwordHash);
+      if (anonymized.isErr()) return err({ type: "ERASURE_FAILED" });
 
-    const tenancyPurged = await this.purgeTenancy.execute(actor.sub, email);
-    if (tenancyPurged.isErr()) return err({ type: "ERASURE_FAILED" });
+      const tenancyPurged = await this.purgeTenancy.execute(actor.sub, email);
+      if (tenancyPurged.isErr()) return err({ type: "ERASURE_FAILED" });
 
-    const expiresAt = new Date(Date.now() + GRACE_DAYS * 24 * 60 * 60 * 1000);
-    const created = await this.requests.create({
-      type: "ACCOUNT_ERASURE",
-      status: "REQUESTED",
-      subjectUserId: actor.sub,
-      payload: { tenantIds: tenantIds.value },
-      expiresAt,
-    });
-    if (created.isErr()) return err({ type: "ERASURE_FAILED" });
+      await this.requests.expireExportsForSubject?.(actor.sub);
 
-    const dispatched = await this.outbox.dispatchGlobal(
-      "privacy.account.erasure.requested",
-      new AccountErasureRequestedEvent(created.value.id, actor.sub),
-    );
-    if (dispatched.isErr()) return err({ type: "ERASURE_FAILED" });
+      const expiresAt = new Date(Date.now() + GRACE_DAYS * 24 * 60 * 60 * 1000);
+      const created = await this.requests.create({
+        type: "ACCOUNT_ERASURE",
+        status: "REQUESTED",
+        subjectUserId: actor.sub,
+        payload: { tenantIds: tenantIds.value },
+        expiresAt,
+      });
+      if (created.isErr()) return err({ type: "ERASURE_FAILED" });
 
-    await this.emitMutated({
-      collectionName: "dsr_requests",
-      documentId: created.value.id,
-      action: "CREATE",
-      actorId: actor.sub,
-      tenantId: undefined,
-      before: null,
-      after: { id: created.value.id, type: "ACCOUNT_ERASURE", status: "REQUESTED" },
-    });
-    return ok(created.value);
+      const dispatched = await this.outbox.dispatchGlobal(
+        "privacy.account.erasure.requested",
+        new AccountErasureRequestedEvent(created.value.id, actor.sub),
+      );
+      if (dispatched.isErr()) return err({ type: "ERASURE_FAILED" });
+
+      await this.emitMutated({
+        collectionName: "dsr_requests",
+        documentId: created.value.id,
+        action: "CREATE",
+        actorId: actor.sub,
+        tenantId: undefined,
+        before: null,
+        after: { id: created.value.id, type: "ACCOUNT_ERASURE", status: "REQUESTED" },
+      });
+      return ok(created.value);
+    };
+    if (this.database?.withAdvisoryLock) {
+      return this.database.withAdvisoryLock(`privacy:erasure:${actor.sub}`, run);
+    }
+    return run();
   }
 
   private async emitMutated(payload: Record<string, unknown>): Promise<void> {

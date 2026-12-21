@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { WelcomeEmailListener } from "../../../modules/users/application/listeners/welcome-email.listener";
 import { InvitationEmailListener } from "../../../modules/tenancy/application/listeners/invitation-email.listener";
+import { sealInvitationToken } from "../../../modules/tenancy/application/utils/invitation-token-seal";
 import type { QueueService } from "../../queue/queue.service";
 import type { I18nService } from "../../i18n/i18n.service";
 import type { PinoLoggerService } from "../../logger/logger.service";
@@ -91,7 +92,7 @@ describe("Event-Consumer Idempotency Contract", () => {
       organizationName: "Acme Corp",
       email: "invitee@example.com",
       role: "member" as const,
-      token: "secret-token-xyz",
+      sealedToken: sealInvitationToken("secret-token-xyz"),
       locale: "en" as const,
     };
     const meta: OutboxEventMetadata = {

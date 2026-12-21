@@ -6,6 +6,8 @@ export type CircuitBreakerState = "CLOSED" | "OPEN" | "HALF_OPEN";
 export interface CircuitBreakerOptions {
   failureThreshold: number;
   resetTimeoutMs: number;
+  errorThresholdPercentage?: number;
+  timeoutMs?: number;
   onStateChange?: (state: CircuitBreakerState) => void;
 }
 
@@ -27,9 +29,10 @@ export class CircuitBreaker<E> {
         return result;
       },
       {
-        errorThresholdPercentage: 1, // Any failure after volume threshold opens circuit
+        errorThresholdPercentage: options.errorThresholdPercentage ?? 50,
         volumeThreshold: options.failureThreshold,
         resetTimeout: options.resetTimeoutMs,
+        timeout: options.timeoutMs ?? 35_000,
       },
     );
 

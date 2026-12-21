@@ -152,7 +152,7 @@ function buildObservabilitySection(app: INestApplication): string[] {
     `  ${dim("•")} ${bold("Prometheus")}   : ${cyan("http://localhost:9090")} ${dim("(Engine)")}`,
     `  ${dim("•")} ${bold("Loki Logs")}    : ${cyan("http://localhost:3100")} ${dim("(Streams)")}`,
     `  ${dim("•")} ${bold("Tempo Traces")} : ${cyan("http://localhost:3200")} ${dim("(Tracing)")}`,
-    `  ${dim("•")} ${bold("cAdvisor")}     : ${cyan("http://localhost:8080")} ${dim("(Containers)")}`,
+    `  ${dim("•")} ${bold("cAdvisor")}     : ${cyan("http://localhost:8081")} ${dim("(Containers)")}`,
   ];
 }
 

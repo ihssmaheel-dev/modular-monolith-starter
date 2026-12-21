@@ -99,7 +99,7 @@ export class RequestExportCommand {
     };
 
     if (Buffer.byteLength(JSON.stringify(payload), "utf8") > EXPORT_MAX_PAYLOAD_BYTES) {
-      return err({ type: "EXPORT_FAILED" });
+      return err({ type: "EXPORT_FAILED", terminal: true });
     }
 
     const expiresAt = new Date(Date.now() + EXPORT_TTL_DAYS * 24 * 60 * 60 * 1000);

@@ -107,7 +107,7 @@ export class IdempotencyStore {
     const bodyBytes = Buffer.byteLength(serialized, "utf8");
     if (bodyBytes > env.IDEMPOTENCY_MAX_RESPONSE_BYTES) {
       this.logger.warn({ key, bodyBytes }, "Idempotent response exceeds cache size limit");
-      await this.release(key, fingerprint);
+      await this.cacheUnavailableResponse(key, fingerprint);
       return;
     }
 
@@ -137,7 +137,7 @@ export class IdempotencyStore {
       }
     } catch (error) {
       this.logger.error({ key, error }, "Failed to persist idempotent response");
-      await this.release(key, fingerprint);
+      await this.cacheUnavailableResponse(key, fingerprint);
     }
   }
   async release(key: string, fingerprint: RequestFingerprint): Promise<void> {

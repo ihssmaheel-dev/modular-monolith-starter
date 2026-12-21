@@ -15,6 +15,13 @@
       "when": 1792759212205,
       "tag": "0001_outbox_schema_version",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797826480950,
+      "tag": "0002_rls_and_schema_hardening",
+      "breakpoints": true
     }
   ]
 }

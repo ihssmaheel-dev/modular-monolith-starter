@@ -74,6 +74,8 @@ export class PrivacyOrpcController {
     );
   }
 
+  // allow-authenticated-only-route: TenantAgnostic routes carry no tenant role;
+  // ownership is enforced inside RequestOrganizationErasureCommand.
   @Implement(privacyContract.requestOrganizationErasure)
   @Idempotent()
   @RateLimit(5, 900)
@@ -105,7 +107,7 @@ export class PrivacyOrpcController {
   @Implement(privacyContract.purgeExpired)
   @NoDatabaseTransaction()
   @RateLimit(5, 60)
-  @RequirePermission("privacy:requests:read")
+  @RequirePermission("privacy:purge:execute")
   purgeExpired(@Req() request: FastifyRequest) {
     return implement(privacyContract.purgeExpired).handler(() =>
       invokeOrpc(

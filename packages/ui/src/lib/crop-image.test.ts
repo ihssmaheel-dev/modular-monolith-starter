@@ -29,14 +29,14 @@ describe("crop-image utility", () => {
       }
     });
 
-    vi.spyOn(window, "Image").mockImplementation(() => {
+    vi.spyOn(window, "Image").mockImplementation(function MockImage() {
       const img = {
         addEventListener: addEventListenerSpy,
         setAttribute: vi.fn(),
         src: "",
       } as unknown as HTMLImageElement;
       return img;
-    });
+    } as unknown as typeof Image);
 
     const promise = createImage("blob:http://localhost/test");
     await expect(promise).resolves.toBeDefined();
@@ -68,7 +68,7 @@ describe("crop-image utility", () => {
       return document.createElement(tagName);
     });
 
-    vi.spyOn(window, "Image").mockImplementation(() => {
+    vi.spyOn(window, "Image").mockImplementation(function MockImage() {
       const img = {
         width: 1000,
         height: 1000,
@@ -79,7 +79,7 @@ describe("crop-image utility", () => {
         src: "",
       } as unknown as HTMLImageElement;
       return img;
-    });
+    } as unknown as typeof Image);
 
     const file = await getCroppedImg(
       "blob:http://localhost/sample",
@@ -127,7 +127,7 @@ describe("crop-image utility", () => {
       return document.createElement(tagName);
     });
 
-    vi.spyOn(window, "Image").mockImplementation(() => {
+    vi.spyOn(window, "Image").mockImplementation(function MockImage() {
       const img = {
         width: 800,
         height: 600,
@@ -138,7 +138,7 @@ describe("crop-image utility", () => {
         src: "",
       } as unknown as HTMLImageElement;
       return img;
-    });
+    } as unknown as typeof Image);
 
     const file = await getCroppedImg("blob:http://localhost/sample", {
       x: 0,
